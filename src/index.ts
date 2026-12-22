@@ -1,9 +1,23 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { basename } from "node:path";
+import { appendFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
 import { configPath, isQuiet, loadConfig, parseConfig, type Config, type Kind } from "./config.js";
 import { isFocused, sendDesktop, terminalApp } from "./backend.js";
 import { composePhrase } from "./phrase.js";
 import { synthesize } from "./tts.js";
+
+const LOG_FILE = process.env.PI_NOTIFY_LOG || join(homedir(), ".pi", "agent", "pi-notify.log");
+
+/** Log de diagnóstico a archivo: nunca rompe la extensión. `PI_NOTIFY_LOG=off` lo apaga. */
+function log(message: string): void {
+  if (process.env.PI_NOTIFY_LOG === "off") return;
+  try {
+    appendFileSync(LOG_FILE, `${new Date().toISOString()} ${message}\n`);
+  } catch {
+    // ignorar: el log es best-effort
+  }
+}
 
 /** Texto plano de un mensaje del assistant (ignora thinking y tool calls). */
 function assistantText(message: unknown): string {
@@ -82,21 +96,49 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
   async function dynamicSound(kind: Kind): Promise<string | undefined> {
     const phrase = config.phrase;
     const elevenlabs = config.elevenlabs;
-    if (!phrase.enabled || !elevenlabs?.enabled || !phrase.events.includes(kind)) return undefined;
+    if (!phrase.enabled || !elevenlabs?.enabled || !phrase.events.includes(kind)) {
+      log(`dynamic skip kind=${kind} phrase=${phrase.enabled} elevenlabs=${Boolean(elevenlabs?.enabled)} events=${phrase.events.join(",")}`);
+      return undefined;
+    }
     const context = voiceContext(kind);
-    if (!context) return undefined;
+    if (!context) {
+      log(`dynamic skip kind=${kind}: sin contexto (lastAssistantText/lastToolError vacíos)`);
+      return undefined;
+    }
+    const phraseStarted = Date.now();
+    let text: string | undefined;
     try {
-      const text = await composePhrase(kind, context.slice(0, phrase.maxContextChars), phrase);
-      if (!text) return undefined;
-      return await synthesize(text, elevenlabs);
-    } catch {
+      log(`phrase request kind=${kind} model=${phrase.model} ctx=${context.length} chars`);
+      text = await composePhrase(kind, context.slice(0, phrase.maxContextChars), phrase);
+    } catch (error) {
+      log(`phrase error kind=${kind} (${Date.now() - phraseStarted}ms): ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    }
+    if (!text) {
+      log(`phrase empty kind=${kind} (${Date.now() - phraseStarted}ms)`);
+      return undefined;
+    }
+    log(`phrase ok kind=${kind} (${Date.now() - phraseStarted}ms): ${JSON.stringify(text)}`);
+    const ttsStarted = Date.now();
+    try {
+      const file = await synthesize(text, elevenlabs);
+      log(`tts ok kind=${kind} (${Date.now() - ttsStarted}ms): ${file}`);
+      return file;
+    } catch (error) {
+      log(`tts error kind=${kind} (${Date.now() - ttsStarted}ms): ${error instanceof Error ? error.message : String(error)}`);
       return undefined; // sin retry: cae al sonido fijo
     }
   }
 
   async function notify(kind: Kind, ctx: ExtensionContext, force = false): Promise<void> {
-    if (stopped || ctx.mode !== "tui") return;
-    if (!force && (!config.enabled || isQuiet(config))) return;
+    if (stopped || ctx.mode !== "tui") {
+      log(`notify skip kind=${kind} stopped=${stopped} mode=${ctx.mode}`);
+      return;
+    }
+    if (!force && (!config.enabled || isQuiet(config))) {
+      log(`notify skip kind=${kind} enabled=${config.enabled} quiet=${isQuiet(config)}`);
+      return;
+    }
     try {
       if (!force && kind !== "question" && kind !== "permission" && config.suppressWhenFocused && deps.platform === "darwin") {
         let focused = false;
@@ -106,8 +148,10 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
       }
       const dynamic = await dynamicSound(kind);
       const sendConfig = dynamic ? { ...config, sounds: { ...config.sounds, [kind]: dynamic } } : config;
+      log(`notify kind=${kind} force=${force} source=${dynamic ? "dynamic" : "fixed"} sound=${dynamic ?? config.sounds[kind]}`);
       if (!stopped) await deps.send(kind, sendConfig, ctx.cwd);
     } catch {
+      log(`notify error kind=${kind}: fallo send`);
       warn(ctx, "Notification or audio playback failed. Check the platform requirements in README.md.");
     }
   }
@@ -122,16 +166,22 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
     lastToolError = undefined;
     warnings.clear();
     questionCalls.clear();
-    try { config = await deps.load(); }
-    catch {
+    try {
+      config = await deps.load();
+      log(`session_start config ok: phrase=${config.phrase.enabled} elevenlabs=${Boolean(config.elevenlabs?.enabled)} phraseModel=${config.phrase.model}`);
+    } catch {
       config = parseConfig({ enabled: false });
+      log("session_start config INVALID: notifications disabled");
       warn(ctx, `Invalid configuration at ${configPath()}; notifications disabled. Fix it and /reload.`);
     }
   });
-  pi.on("agent_start", () => { running = true; outcome = "completed"; questionCalls.clear(); lastAssistantText = undefined; lastToolError = undefined; });
+  pi.on("agent_start", () => { running = true; outcome = "completed"; questionCalls.clear(); lastAssistantText = undefined; lastToolError = undefined; log("agent_start"); });
   pi.on("message_end", (event) => {
     const text = assistantText(event.message);
-    if (text) lastAssistantText = text;
+    if (text) {
+      lastAssistantText = text;
+      log(`message_end assistant text=${text.length} chars`);
+    }
   });
   // This boundary carries the final run outcome; agent_end may precede retries.
   pi.on("agent_before_settle", (event) => { outcome = event.outcome; });
@@ -153,6 +203,7 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
     // Un tool que devuelve error (isError) avisa con el sonido de error, solo dentro de un run activo.
     if (event.isError) {
       lastToolError = { tool: (event as { toolName?: string }).toolName ?? "herramienta", message: toolResultText(event.content).slice(0, 300) };
+      log(`tool_result error tool=${lastToolError.tool} running=${running}`);
       if (running) void notify("error", ctx);
     }
   });
