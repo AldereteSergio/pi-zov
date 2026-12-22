@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ElevenLabsConfig } from "./config.js";
@@ -34,6 +34,9 @@ async function apiKey(cfg: ElevenLabsConfig): Promise<string> {
     const text = (await readFile(file, "utf8")).trim();
     if (!text) throw new Error(`ELEVENLABS_API_KEY not found in ${file}`);
     const match = /^\s*ELEVENLABS_API_KEY\s*=\s*(.+?)\s*$/m.exec(text);
+    if (!match && (text.includes("=") || text.includes("\n"))) {
+        throw new Error(`ELEVENLABS_API_KEY not found in ${file} (se esperaba la key cruda o una línea ELEVENLABS_API_KEY=...)`);
+    }
     const value = (match ? match[1] : text).replace(/^["']|["']$/g, "").trim();
     if (!value) throw new Error(`ELEVENLABS_API_KEY not found in ${file}`);
     return value;
@@ -81,6 +84,7 @@ export async function synthesize(text: string, cfg: ElevenLabsConfig): Promise<s
     try {
         await rename(tmp, file);
     } catch (error) {
+        await unlink(tmp).catch(() => {}); // el .tmp perdedor no queda huérfano
         // Otra síntesis del mismo texto ganó la carrera: el WAV ya está.
         if (!existsSync(file)) throw error;
     }

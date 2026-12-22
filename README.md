@@ -52,8 +52,7 @@ npm install --omit=dev
 pi install /ruta/a/pi-zov
 ```
 
-Requiere pi ≥ 1.2.0 y Node `^22.22.2 || ^24.15.0 || >=26` (lo que declara `engines`; pi corre sobre
-Node 22.22+). Después de instalar o cambiar el config: `/reload` (o sesión nueva).
+Requiere pi ≥ 1.2.0 y Node `^22.22.2 || ^24.15.0 || >=26` (lo que declara `engines`; el propio pi pide Node ≥22.19). Después de instalar o cambiar el config: `/reload` (o sesión nueva).
 
 Requisitos por plataforma: **Windows** probado (toast vía node-notifier/SnoreToast y audio por
 `System.Media.SoundPlayer` de PowerShell). En **Linux** el upstream usa `notify-send` y `paplay`;
@@ -130,7 +129,7 @@ se leen directo. Todas las tabuladas son opcionales; si no hay variable, vale el
 | `PI_ZOV_SUPPRESS_WHEN_FOCUSED` | `suppressWhenFocused` (sólo macOS) |
 | `PI_ZOV_TERMINAL` | `terminal` (nombre de app de terminal, override macOS) |
 | `PI_ZOV_SOUND_TIMEOUT_MS` | `soundTimeoutMs` |
-| `PI_ZOV_SOUNDS_IDLE` / `_ERROR` / `_QUESTION` / `_PERMISSION` | `sounds.*` (`false`/`off`/`none` = silencio) |
+| `PI_ZOV_SOUNDS_IDLE` / `_ERROR` / `_QUESTION` / `_PERMISSION` | `sounds.*` (`false`/`off`/`none`/`0` = silencio) |
 | `PI_ZOV_QUIET_ENABLED` / `_QUIET_START` / `_QUIET_END` | `quietHours.*` |
 | `PI_ZOV_PHRASE_ENABLED` | `phrase.enabled` |
 | `PI_ZOV_PHRASE_PROVIDER` | `phrase.provider` |
@@ -249,7 +248,7 @@ log. El WAV en sí va sin etiquetas: PCM 16-bit mono a la frecuencia de `outputF
 ## Pruebas
 
 - `npm test` — tests de parseo/validación de config (`test/config.test.mjs`, `node --test`, sin
-  deps externas; Node 24 ejecuta el `.ts` directo).
+  deps externas; Node 22.18+ ejecuta el `.ts` directo).
 - En vivo: `/notify status`, `/notify test idle|error` (fuerza frase + WAV) y `/notify off|on`;
   el log muestra cada paso.
 

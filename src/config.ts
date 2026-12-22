@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export type Kind = "idle" | "error" | "permission" | "question";
@@ -78,7 +78,7 @@ export function parseConfig(value: unknown): Config {
       const sound = sounds[kind];
       if (sound !== undefined) {
         if (sound !== false && (typeof sound !== "string" || !sound.trim())) throw new Error(`sounds.${kind} must be a sound name, absolute file path, or false`);
-        if (typeof sound === "string" && !isAbsolute(sound) && (/[\\/]/.test(sound) || /\.wav$/i.test(sound)))
+        if (typeof sound === "string" && !isAbsolute(sound) && !win32.isAbsolute(sound) && (/[\\/]/.test(sound) || /\.wav$/i.test(sound)))
           throw new Error(`sounds.${kind} must be an absolute path (got relative path: ${sound})`);
         config.sounds[kind] = sound;
       }

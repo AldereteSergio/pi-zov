@@ -57,7 +57,6 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
   let stopped = false;
   const warnings = new Set<string>();
   const questionCalls = new Set<string>();
-  let sessionContext: ExtensionContext | undefined;
   let lastAssistantText: string | undefined;
   let lastToolError: { tool: string; message: string } | undefined;
 
@@ -77,7 +76,7 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
     return undefined;
   }
 
-  /** Frase que Vika dijo + voz de ElevenLabs → ruta del WAV. undefined = usar el sonido fijo. */
+  /** Frase dinámica + voz de ElevenLabs → ruta del WAV. undefined = usar el sonido fijo. */
   async function dynamicSound(kind: Kind): Promise<string | undefined> {
     const phrase = config.phrase;
     const elevenlabs = config.elevenlabs;
@@ -158,7 +157,6 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
 
   pi.on("session_start", async (_event, ctx) => {
     stopped = false;
-    sessionContext = ctx;
     running = false;
     outcome = "completed";
     lastAssistantText = undefined;
@@ -212,7 +210,7 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
     if (event.kind !== "confirm" && questionCalls.size > 0) return;
     void notify(event.kind === "confirm" ? "permission" : "question", ctx);
   });
-  pi.on("session_shutdown", () => { stopped = true; running = false; questionCalls.clear(); sessionContext = undefined; });
+  pi.on("session_shutdown", () => { stopped = true; running = false; questionCalls.clear(); });
 
   pi.registerCommand("notify", {
     description: "Desktop notifications: status, on, off, test [idle|error|permission|question]",
