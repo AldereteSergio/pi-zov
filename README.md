@@ -187,9 +187,10 @@ tolerancia). Campos `reasoning_content`/`thought` se ignoran. La frase se limpia
 
 ## System prompt
 
-La instrucción que recibe el modelo está en `DEFAULT_SYSTEM` (`src/phrase.ts`): le dice que es Vika,
-hermana mayor rusa de Andréy, castellano rioplatense con alguna palabra en ruso, que resuma en
-primera persona lo que hizo (o lo que pasó) en ≤12 palabras y devuelva `{"frase":"..."}`. Se puede
+La instrucción que recibe el modelo está en `DEFAULT_SYSTEM` (`src/phrase.ts`): le dice que actúe
+como la hermana mayor rusa del usuario, que hable castellano rioplatense con palabras en ruso
+(malysh, zayka, ladno, nu, insultos y expresiones varias), que resuma en primera persona lo que hizo
+(o lo que pasó) en ≤12 palabras y devuelva `{"frase":"..."}`. Se puede
 reemplazar sin tocar código con `phrase.systemPrompt` en el JSON o `PI_ZOV_PHRASE_SYSTEM_PROMPT`.
 
 ## Log de diagnóstico
