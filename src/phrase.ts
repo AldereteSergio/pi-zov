@@ -8,7 +8,7 @@ const GEMINI_KEY_FILE = join(homedir(), ".vika", "gemini.key");
 const OPENROUTER_KEY_FILE = join(homedir(), ".vika", "openrouter.key");
 const PI_AUTH_FILE = join(homedir(), ".pi", "agent", "auth.json");
 
-const USER_AGENT = "pi-notify/0.1 (+vika)";
+const USER_AGENT = "pi-zov/0.1 (+vika)";
 /** Sesión estable por proceso para el enrutado de OpenCode Go (header x-opencode-session). */
 const OPENCODE_SESSION = randomUUID();
 
@@ -25,7 +25,7 @@ export const DEFAULT_SYSTEM = [
     'Devolvés SOLO JSON: {"frase":"..."}',
 ].join(" ");
 
-/** La instrucción (system prompt) se puede reemplazar con phrase.systemPrompt o PI_NOTIFY_PHRASE_SYSTEM_PROMPT. */
+/** La instrucción (system prompt) se puede reemplazar con phrase.systemPrompt o PI_ZOV_PHRASE_SYSTEM_PROMPT. */
 function systemPrompt(cfg: PhraseConfig): string {
     return cfg.systemPrompt?.trim() || DEFAULT_SYSTEM;
 }
@@ -149,7 +149,7 @@ async function composeOpenRouter(userText: string, cfg: PhraseConfig): Promise<s
             Authorization: `Bearer ${key}`,
             "User-Agent": USER_AGENT,
             "HTTP-Referer": "https://vika.local",
-            "X-Title": "pi-notify",
+            "X-Title": "pi-zov",
         },
         body: JSON.stringify({
             model: cfg.model,

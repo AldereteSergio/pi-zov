@@ -202,7 +202,7 @@ export function parseConfig(value: unknown): Config {
 }
 
 export function configPath(): string {
-  return process.env.PI_NOTIFY_CONFIG || join(homedir(), ".pi", "agent", "pi-notify.json");
+  return process.env.PI_ZOV_CONFIG || join(homedir(), ".pi", "agent", "pi-zov.json");
 }
 
 function asObject(value: unknown): Record<string, unknown> {
@@ -210,9 +210,9 @@ function asObject(value: unknown): Record<string, unknown> {
 }
 
 /**
- * Overrides por variables de entorno: todo lo del pi-notify.json se puede setear asi.
+ * Overrides por variables de entorno: todo lo del pi-zov.json se puede setear asi.
  * Se aplican sobre el objeto leido del archivo y antes de validar con parseConfig.
- * Convencion: PI_NOTIFY_ + ruta en MAYUSCULAS con guiones bajos (phrase.model -> PI_NOTIFY_PHRASE_MODEL).
+ * Convencion: PI_ZOV_ + ruta en MAYUSCULAS con guiones bajos (phrase.model -> PI_ZOV_PHRASE_MODEL).
  */
 export function applyEnv(value: unknown, env: NodeJS.ProcessEnv = process.env): unknown {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
@@ -239,15 +239,15 @@ export function applyEnv(value: unknown, env: NodeJS.ProcessEnv = process.env): 
     if (val !== undefined) target[key] = val;
   };
 
-  put(v, "enabled", bool("PI_NOTIFY_ENABLED"));
-  put(v, "suppressWhenFocused", bool("PI_NOTIFY_SUPPRESS_WHEN_FOCUSED"));
-  put(v, "soundTimeoutMs", num("PI_NOTIFY_SOUND_TIMEOUT_MS"));
+  put(v, "enabled", bool("PI_ZOV_ENABLED"));
+  put(v, "suppressWhenFocused", bool("PI_ZOV_SUPPRESS_WHEN_FOCUSED"));
+  put(v, "soundTimeoutMs", num("PI_ZOV_SOUND_TIMEOUT_MS"));
 
   const soundVars: Record<Kind, string> = {
-    idle: "PI_NOTIFY_SOUNDS_IDLE",
-    error: "PI_NOTIFY_SOUNDS_ERROR",
-    question: "PI_NOTIFY_SOUNDS_QUESTION",
-    permission: "PI_NOTIFY_SOUNDS_PERMISSION",
+    idle: "PI_ZOV_SOUNDS_IDLE",
+    error: "PI_ZOV_SOUNDS_ERROR",
+    question: "PI_ZOV_SOUNDS_QUESTION",
+    permission: "PI_ZOV_SOUNDS_PERMISSION",
   };
   if (Object.values(soundVars).some((name) => env[name] !== undefined)) {
     const sounds = asObject(v.sounds);
@@ -255,26 +255,26 @@ export function applyEnv(value: unknown, env: NodeJS.ProcessEnv = process.env): 
     v.sounds = sounds;
   }
 
-  if ([bool("PI_NOTIFY_QUIET_ENABLED"), str("PI_NOTIFY_QUIET_START"), str("PI_NOTIFY_QUIET_END")].some((x) => x !== undefined)) {
+  if ([bool("PI_ZOV_QUIET_ENABLED"), str("PI_ZOV_QUIET_START"), str("PI_ZOV_QUIET_END")].some((x) => x !== undefined)) {
     const quiet = asObject(v.quietHours);
-    put(quiet, "enabled", bool("PI_NOTIFY_QUIET_ENABLED"));
-    put(quiet, "start", str("PI_NOTIFY_QUIET_START"));
-    put(quiet, "end", str("PI_NOTIFY_QUIET_END"));
+    put(quiet, "enabled", bool("PI_ZOV_QUIET_ENABLED"));
+    put(quiet, "start", str("PI_ZOV_QUIET_START"));
+    put(quiet, "end", str("PI_ZOV_QUIET_END"));
     v.quietHours = quiet;
   }
 
   const phraseEnv = {
-    enabled: bool("PI_NOTIFY_PHRASE_ENABLED"),
-    provider: str("PI_NOTIFY_PHRASE_PROVIDER"),
-    model: str("PI_NOTIFY_PHRASE_MODEL"),
-    reasoning: str("PI_NOTIFY_PHRASE_REASONING"),
-    keyFile: str("PI_NOTIFY_PHRASE_KEY_FILE"),
-    timeoutMs: num("PI_NOTIFY_PHRASE_TIMEOUT_MS"),
-    totalTimeoutMs: num("PI_NOTIFY_PHRASE_TOTAL_TIMEOUT_MS"),
-    maxContextChars: num("PI_NOTIFY_PHRASE_MAX_CONTEXT_CHARS"),
-    thinkingLevel: str("PI_NOTIFY_PHRASE_THINKING_LEVEL"),
-    systemPrompt: str("PI_NOTIFY_PHRASE_SYSTEM_PROMPT"),
-    events: str("PI_NOTIFY_PHRASE_EVENTS")?.split(",").map((x) => x.trim()).filter(Boolean),
+    enabled: bool("PI_ZOV_PHRASE_ENABLED"),
+    provider: str("PI_ZOV_PHRASE_PROVIDER"),
+    model: str("PI_ZOV_PHRASE_MODEL"),
+    reasoning: str("PI_ZOV_PHRASE_REASONING"),
+    keyFile: str("PI_ZOV_PHRASE_KEY_FILE"),
+    timeoutMs: num("PI_ZOV_PHRASE_TIMEOUT_MS"),
+    totalTimeoutMs: num("PI_ZOV_PHRASE_TOTAL_TIMEOUT_MS"),
+    maxContextChars: num("PI_ZOV_PHRASE_MAX_CONTEXT_CHARS"),
+    thinkingLevel: str("PI_ZOV_PHRASE_THINKING_LEVEL"),
+    systemPrompt: str("PI_ZOV_PHRASE_SYSTEM_PROMPT"),
+    events: str("PI_ZOV_PHRASE_EVENTS")?.split(",").map((x) => x.trim()).filter(Boolean),
   };
   if (Object.values(phraseEnv).some((x) => x !== undefined)) {
     const phrase = asObject(v.phrase);
@@ -282,15 +282,15 @@ export function applyEnv(value: unknown, env: NodeJS.ProcessEnv = process.env): 
     v.phrase = phrase;
   }
 
-  const settingsRaw = str("PI_NOTIFY_ELEVENLABS_VOICE_SETTINGS");
+  const settingsRaw = str("PI_ZOV_ELEVENLABS_VOICE_SETTINGS");
   const elevenEnv = {
-    enabled: bool("PI_NOTIFY_ELEVENLABS_ENABLED"),
-    voiceId: str("PI_NOTIFY_ELEVENLABS_VOICE_ID"),
-    modelId: str("PI_NOTIFY_ELEVENLABS_MODEL_ID"),
-    outputFormat: str("PI_NOTIFY_ELEVENLABS_OUTPUT_FORMAT"),
-    keyFile: str("PI_NOTIFY_ELEVENLABS_KEY_FILE"),
-    timeoutMs: num("PI_NOTIFY_ELEVENLABS_TIMEOUT_MS"),
-    cacheDir: str("PI_NOTIFY_ELEVENLABS_CACHE_DIR"),
+    enabled: bool("PI_ZOV_ELEVENLABS_ENABLED"),
+    voiceId: str("PI_ZOV_ELEVENLABS_VOICE_ID"),
+    modelId: str("PI_ZOV_ELEVENLABS_MODEL_ID"),
+    outputFormat: str("PI_ZOV_ELEVENLABS_OUTPUT_FORMAT"),
+    keyFile: str("PI_ZOV_ELEVENLABS_KEY_FILE"),
+    timeoutMs: num("PI_ZOV_ELEVENLABS_TIMEOUT_MS"),
+    cacheDir: str("PI_ZOV_ELEVENLABS_CACHE_DIR"),
     voiceSettings: settingsRaw === undefined ? undefined : (JSON.parse(settingsRaw) as unknown),
   };
   if (Object.values(elevenEnv).some((x) => x !== undefined)) {

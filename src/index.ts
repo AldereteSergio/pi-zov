@@ -7,11 +7,11 @@ import { isFocused, sendDesktop, terminalApp } from "./backend.js";
 import { composePhrase } from "./phrase.js";
 import { synthesize } from "./tts.js";
 
-const LOG_FILE = process.env.PI_NOTIFY_LOG || join(homedir(), ".pi", "agent", "pi-notify.log");
+const LOG_FILE = process.env.PI_ZOV_LOG || join(homedir(), ".pi", "agent", "pi-zov.log");
 
-/** Log de diagnóstico a archivo: nunca rompe la extensión. `PI_NOTIFY_LOG=off` lo apaga. */
+/** Log de diagnóstico a archivo: nunca rompe la extensión. `PI_ZOV_LOG=off` lo apaga. */
 function log(message: string): void {
-  if (process.env.PI_NOTIFY_LOG === "off") return;
+  if (process.env.PI_ZOV_LOG === "off") return;
   try {
     appendFileSync(LOG_FILE, `${new Date().toISOString()} ${message}\n`);
   } catch {
@@ -79,8 +79,8 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
   function warn(ctx: ExtensionContext, message: string): void {
     if (warnings.has(message)) return;
     warnings.add(message);
-    if (ctx.hasUI) ctx.ui.notify(`pi-notify: ${message}`, "warning");
-    else console.warn(`pi-notify: ${message}`);
+    if (ctx.hasUI) ctx.ui.notify(`pi-zov: ${message}`, "warning");
+    else console.warn(`pi-zov: ${message}`);
   }
 
   function voiceContext(kind: Kind): string | undefined {
@@ -237,10 +237,10 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
       const [action = "status", kind = "idle", ...rest] = args.trim().split(/\s+/).filter(Boolean);
       if (action === "on" || action === "off") {
         config.enabled = action === "on";
-        ctx.ui.notify(`pi-notify ${config.enabled ? "enabled" : "disabled"} for this session`, "info");
+        ctx.ui.notify(`pi-zov ${config.enabled ? "enabled" : "disabled"} for this session`, "info");
       } else if (action === "status") {
         const voice = config.phrase.enabled && config.elevenlabs?.enabled ? ` · voz dinámica on (${config.phrase.model} → ${config.elevenlabs.modelId})` : "";
-        ctx.ui.notify(`pi-notify: ${config.enabled ? "on" : "off"} · ${basename(ctx.cwd)} · config: ${configPath()}${voice}`, "info");
+        ctx.ui.notify(`pi-zov: ${config.enabled ? "on" : "off"} · ${basename(ctx.cwd)} · config: ${configPath()}${voice}`, "info");
       } else if (action === "test" && ["idle", "error", "permission", "question"].includes(kind) && rest.length === 0) {
         await notify(kind as Kind, ctx, true);
       } else {
