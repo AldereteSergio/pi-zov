@@ -22,7 +22,8 @@
     "sounds",
     "README.md",
     "LICENSE",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "assets"
   ],
   "pi": {
     "extensions": [

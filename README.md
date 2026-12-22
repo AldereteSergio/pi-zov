@@ -1,3 +1,5 @@
+<img src="assets/pi-zov-banner.webp" alt="PI-ZOV — voice notifications for pi" width="100%">
+
 # pi-zov — la voz de pi
 
 Extensión para [pi](https://pi.dev) que te avisa cuando el agente terminó un turno o necesita
