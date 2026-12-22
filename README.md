@@ -1,5 +1,8 @@
 # pi-notify
 
+> **Fork local de Vika** sobre `@d3vv3/pi-notify` 0.1.1 — `F:\Programacion\pi-notify-d3vv3`.
+> Cambios: `soundTimeoutMs` (config, default 15000) para pistas de voz largas; en Windows el audio arranca en paralelo al toast (no espera su `timeout`); `tool_result` con `isError` dispara el aviso `error` dentro de un run activo.
+
 Native desktop notifications for [Pi](https://pi.dev), with the exact bundled WAV sounds from [@mohak34/opencode-notifier](https://github.com/mohak34/opencode-notifier) v0.2.2, adapted to Pi's lifecycle. No model tools or prompt injection.
 
 ## Install

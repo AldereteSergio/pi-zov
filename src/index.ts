@@ -88,7 +88,11 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
     questionCalls.add(event.toolCallId);
     void notify("question", ctx);
   });
-  pi.on("tool_result", (event) => { questionCalls.delete(event.toolCallId); });
+  pi.on("tool_result", (event, ctx) => {
+    questionCalls.delete(event.toolCallId);
+    // Un tool que devuelve error (isError) avisa con el sonido de error, solo dentro de un run activo.
+    if (event.isError && running) void notify("error", ctx);
+  });
   pi.on("ui_prompt_start", (event, ctx) => {
     // Only agent-related dialogs need attention alerts, not startup/reload UI.
     if (!running || permissionRequests.size > 0) return;

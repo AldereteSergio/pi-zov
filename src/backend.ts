@@ -57,16 +57,21 @@ export async function sendDesktop(
     if (sound && isAbsolute(sound)) await execute("paplay", [sound]);
   } else if (platform === "win32") {
     if (sound && isAbsolute(sound) && !sound.toLowerCase().endsWith(".wav")) throw new Error("Windows custom sounds require a WAV file");
-    await new Promise<void>((resolve, reject) => {
+    const toast = new Promise<void>((resolve, reject) => {
       notifier.notify({ title, message, sound: Boolean(sound && !isAbsolute(sound)), wait: false, timeout: 5 }, (error) => {
         if (error) reject(new Error("Windows desktop notification failed"));
         else resolve();
       });
     });
+    // El callback de node-notifier vuelve recién cuando SnoreToast cierra el toast (~timeout):
+    // el audio arranca en paralelo, no detrás del toast.
+    let playback: Promise<void> = Promise.resolve();
     if (sound && isAbsolute(sound)) {
       const literal = sound.replace(/'/g, "''");
-      await execute("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `$p = New-Object System.Media.SoundPlayer '${literal}'; $p.PlaySync()`], config.soundTimeoutMs);
+      playback = execute("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `$p = New-Object System.Media.SoundPlayer '${literal}'; $p.PlaySync()`], config.soundTimeoutMs).then(() => undefined);
     }
+    const results = await Promise.allSettled([toast, playback]);
+    for (const result of results) if (result.status === "rejected") throw result.reason;
   } else {
     throw new Error(`Unsupported notification platform: ${platform}`);
   }
