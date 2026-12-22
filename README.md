@@ -1,114 +1,229 @@
-# pi-notify
+# pi-notify — fork de la casa (Vika)
 
-> **Fork local de Vika** sobre `@d3vv3/pi-notify` 0.1.1 — `F:\Programacion\pi-notify-d3vv3`.
-> Cambios: `soundTimeoutMs` (config, default 15000) para pistas de voz largas; en Windows el audio arranca en paralelo al toast (no espera su `timeout`); `tool_result` con `isError` dispara el aviso `error` dentro de un run activo.
-> Además: frase dinámica (`phrase` → JSON `{"frase"}` desde el último mensaje del assistant; `events` default idle/error) con `provider` `gemini` | `openrouter` | `opencode-go`, `model` y `reasoning` `off` | `minimal` | `low` (no usamos razonamientos más altos), `timeoutMs` por llamada y `totalTimeoutMs` (default 15000) para frase + TTS; y voz (`elevenlabs`: TTS `pcm_*` → WAV cacheado por hash en `cacheDir`, voz `voiceId`, `modelId`, `voiceSettings`); si algo falla o vence el tope → sonido fijo, sin retry. Keys: `GEMINI_API_KEY`/`~/.vika/gemini.key`; `OPENROUTER_API_KEY`/`~/.vika/openrouter.key` (headers HTTP-Referer/X-Title); OpenCode Go lee `~/.pi/agent/auth.json` → `opencode-go.key` (o `OPENCODE_API_KEY`) y manda `x-opencode-session` + User-Agent propio (sin ese header: 400 MissingSessionID). `reasoning`: OpenRouter → `reasoning.effort` (`off`→`none`, `minimal`, `low`); OpenCode Go → `thinking:{type:"disabled"}` para `off`, `reasoning_effort` para minimal/low; Gemini → `thinkingLevel` minimal/low (no tiene off).
+Extensión para [pi](https://pi.dev) que te avisa cuando el agente terminó un turno o necesita
+atención: toast de escritorio + un sonido. La base es [`@d3vv3/pi-notify`](https://github.com/d3vv3/pi-notify) 0.1.1 (MIT),
+y este fork la convierte en "Vika con voz": en vez de un sonido fijo, la frase que suena la
+escribe un modelo a partir de lo que el agente acaba de hacer (el último mensaje del assistant o
+el error de una herramienta) y la dice una voz de ElevenLabs, cacheada por hash.
 
-Native desktop notifications for [Pi](https://pi.dev), with the exact bundled WAV sounds from [@mohak34/opencode-notifier](https://github.com/mohak34/opencode-notifier) v0.2.2, adapted to Pi's lifecycle. No model tools or prompt injection.
+Probado en Windows 11 + WezTerm. El código de toast/audio para macOS y Linux viene del upstream.
 
-## Install
+## Qué hace
 
-Requires Pi **1.2.0+** (`@earendil-works/pi-coding-agent`) and Node **22.22.2+, 24.15.0+, or 26+** within the supported release lines in `package.json`.
+| evento (`Kind`) | cuándo lo dispara pi | contexto que pasa a la frase | sonido fijo |
+| --- | --- | --- | --- |
+| `idle` | `agent_settled` sin abortar (fin de turno real: sin retries, compactación ni cola) | último mensaje de texto del assistant | `sounds.idle` |
+| `error` | `tool_result` con `isError` (dentro de un run activo), o `agent_settled` con outcome `error` | `La herramienta "X" falló: <texto>` / último mensaje | `sounds.error` |
+| `question` | tool tipo `ask_user_question` / `question`, o `ui_prompt_start` que no es `confirm` | — | `sounds.question` |
+| `permission` | `ui_prompt_start` de confirmación, o `permissions:ui_prompt` | — | `sounds.permission` |
 
-```sh
-pi install npm:@d3vv3/pi-notify
+- Cancelar con `Esc` (abort) queda mudo, y sólo notifica en modo interactivo (`tui`): `-p`, json y rpc callan.
+- Si `phrase.events` incluye el `Kind` y hay contexto, el aviso sale con la **frase dinámica**; si no
+  (evento sin contexto, frase vacía, error de proveedor, vencimiento del tope total), se usa el **WAV fijo**
+  de `sounds[kind]`. Sin reintentos: un fallo = campanita fija.
+- Con `tool_result` con error repetido (tres intentos que fallan) suena tres veces, a propósito.
+- El residuo del `d3vv3` original: los saltos de error recuperables de herramientas no son "error del agente"
+  (el `agent_settled` sigue siendo `idle`), pero acá sí disparan el aviso `error` por el `tool_result`.
+
+## Cómo funciona
+
+1. `index.ts` escucha los eventos de pi: `message_end` guarda el texto del último mensaje del
+   assistant (ignora thinking y tool calls), `tool_result` guarda el nombre y el mensaje del tool
+   que falló, y `agent_settled` / `tool_call` / `ui_prompt_start` llaman a `notify(kind)`.
+2. `notify()` aplica mute y horas de silencio, y si la frase dinámica está habilitada llama a
+   `dynamicSound(kind)`:
+   `composePhrase` (providers en `src/phrase.ts`) → texto de ≤140 caracteres → `synthesize`
+   (`src/tts.ts`, ElevenLabs → PCM crudo → WAV en Node) → ruta del WAV.
+   Todo corre en una carrera contra `phrase.totalTimeoutMs` (15 s por defecto): si se pasa, se cae
+   al WAV fijo; la generación que venía en camino termina en segundo plano y deja su WAV cacheado.
+3. `backend.ts` (`sendDesktop`) manda el toast y reproduce el WAV en paralelo (Windows:
+   `node-notifier`/SnoreToast con `timeout: 2` y `System.Media.SoundPlayer` por PowerShell con
+   `soundTimeoutMs`). Ya no se espera al callback del toast antes de tocar el audio.
+4. Cada paso queda en el log de diagnóstico (ver abajo).
+
+## Instalación
+
+```bash
+pi install /ruta/a/pi-notify        # local, como cualquier extensión
+# o desde el repo en Forgejo: pi install git:http://localhost:3030/Extensiones/pi-notify.git
 ```
 
-Or install from a local checkout:
+Requiere pi ≥ 1.2 y Node 22+. Después de instalar o cambiar el config: `/reload` (o sesión nueva).
 
-```sh
-cd ~/projects/pi-notify
-npm install
-# Try for one session:
-pi -e ./src/index.ts
-# Or install persistently:
-pi install ~/projects/pi-notify
-```
+## Configuración
 
-Run `/reload` in an existing Pi session after installation or configuration changes. Avoid loading both the explicit file and the installed package simultaneously.
-
-## Events and sounds
-
-| Event | Default sound |
-| --- | --- |
-| Agent fully finished | `sounds/complete.wav` |
-| Agent stopped with an error | `sounds/error.wav` |
-| Blocking confirmation dialog | `sounds/permission.wav` |
-| Blocking question/select/input/editor/custom dialog | `sounds/question.wav` |
-
-The files are included in the package, not referenced from OpenCode's cache. `subagent_complete.wav` is also preserved from upstream but is not wired to an event: Pi has no generic child-completion event.
-
-Completion uses `agent_settled`, not `agent_end`: intermediate retries and automatic continuations do not produce premature completion notifications. Aborted runs are silent. Recoverable tool failures are not treated as agent errors. UI prompts use `ui_prompt_start` only while an agent run is active, including dialogs from other extensions. Question tools named `ask_user_question` or `question` (including namespaced variants) also trigger alerts at `tool_call`, even if they do not open a Pi UI dialog. The optional `@gotgenes/pi-permission-system` integration listens to its public `permissions:ui_prompt` event; no dependency on that package is required. Tool/UI alerts are deduplicated while the corresponding request is active. Startup, `/reload`, and idle command dialogs are silent. Other custom question tools must open a Pi UI dialog to be detected.
-
-Only interactive terminal (`tui`) sessions notify. Print, JSON, RPC and background child processes using those modes remain silent. This is not a parent/child session hierarchy filter: a separately launched interactive Pi session can notify independently.
-
-Notifications show only the project directory name and generic event text, never prompts, tool arguments, or provider error details. The directory name can appear on your lock screen.
-
-### Platform requirements
-
-The same bundled audio plays on all three platforms; no extra sound download or OpenCode installation is needed.
-
-- **macOS:** native Notification Center through `osascript`; bundled audio plays through `afplay`. Allow notifications for the script/terminal application when macOS asks. Focus settings may suppress banners; file audio plays separately from the notification service.
-- **Linux:** install `notify-send` (commonly `libnotify-bin` or `libnotify`) and have a desktop notification service/session bus. Playback uses `paplay` (PulseAudio utilities; also works with PipeWire's PulseAudio compatibility service).
-- **Windows:** native notifications through `node-notifier`/SnoreToast; bundled WAV files play through PowerShell's `System.Media.SoundPlayer` instead of the default Windows notification sound.
-
-Notification delivery and audio on remote/SSH hosts are local to that host, not forwarded to your laptop.
-
-On macOS, completion/error notifications are suppressed when the detected terminal application is frontmost. Questions and permission requests bypass focus suppression. Detection uses `TERM_PROGRAM`/`KITTY_PID`; set `terminal` for an unrecognized app. This checks the application, not a specific terminal window or tmux pane. Failure to query focus warns once and allows delivery. Click-to-focus, cmux routing, upstream title animations and timeout configuration are not implemented.
-
-## Commands
-
-```text
-/notify                         Show status and config path
-/notify off                     Mute for this session
-/notify on                      Enable for this session
-/notify test                    Test completion notification
-/notify test error              Test error notification
-/notify test permission         Test confirmation notification
-/notify test question           Test question notification
-```
-
-Tests deliberately bypass mute, quiet hours and focus suppression; sound settings still apply. Delivery failures warn without failing or blocking the agent; event delivery runs asynchronously. External commands are limited to five seconds by default (`soundTimeoutMs` applies to the sound playback). A notification or playback already submitted to the OS may finish after shutdown.
-
-## Configuration
-
-Optional file: `~/.pi/agent/pi-notify.json`. Override the path with `PI_NOTIFY_CONFIG`. Configuration loads on session start or `/reload`; commands change only in-memory settings.
+Archivo: `~/.pi/agent/pi-notify.json` (otro path con `PI_NOTIFY_CONFIG`). Ejemplo completo:
 
 ```json
 {
   "enabled": true,
-  "suppressWhenFocused": true,
-  "quietHours": {
-    "enabled": false,
-    "start": "22:00",
-    "end": "08:00"
+  "soundTimeoutMs": 15000,
+  "sounds": {
+    "idle": "C:\\...\\vika-sounds\\idle.wav",
+    "error": "C:\\...\\vika-sounds\\error.wav",
+    "question": "C:\\...\\vika-sounds\\question.wav"
+  },
+  "quietHours": { "enabled": false, "start": "22:00", "end": "08:00" },
+  "phrase": {
+    "enabled": true,
+    "provider": "opencode-go",
+    "model": "deepseek-v4.1-flash",
+    "reasoning": "off",
+    "timeoutMs": 12000,
+    "totalTimeoutMs": 15000,
+    "events": ["idle", "error"],
+    "maxContextChars": 1200
+  },
+  "elevenlabs": {
+    "enabled": true,
+    "voiceId": "nAlMQD3PJvAuggYzs0hv",
+    "modelId": "eleven_v4",
+    "outputFormat": "pcm_24000",
+    "timeoutMs": 8000,
+    "voiceSettings": {
+      "stability": 0.12,
+      "similarity_boost": 0.75,
+      "style": 0,
+      "use_speaker_boost": true,
+      "speed": 1
+    }
   }
 }
 ```
 
-Omit `sounds` to use the bundled defaults above. To customize, add e.g. `"sounds": { "idle": "/absolute/path/custom.wav", "error": false }`. Each sound accepts an **absolute path** (no `~` expansion), a macOS system sound name, or `false` for silence. Named sounds on Linux are silent; Windows named sounds select the standard system notification sound. If you explicitly override `permission` and omit `question`, the question sound inherits that override; otherwise it keeps its own bundled WAV. macOS files use `afplay`; Linux uses `paplay`; Windows requires WAV. Audio files longer than five seconds may be cut short by the command timeout — this fork's `soundTimeoutMs` (default 15000) raises that limit for WAV playback.
+Reglas de validación (un config inválido deshabilita la extensión con un warning y loguea
+`session_start config INVALID`):
 
-Optional `"terminal": "Ghostty"` overrides macOS application detection. If you previously configured Glass/Basso/Submarine, remove those overrides to use the bundled sounds.
+- `phrase.provider`: `gemini` | `openrouter` | `opencode-go`.
+- `phrase.reasoning`: `off` | `minimal` | `low` — **no se usan razonamientos más altos**; `high`/`medium` se rechazan.
+- `phrase.events`: subconjunto de `idle`, `error`, `question`, `permission`.
+- `elevenlabs.outputFormat`: `pcm_<sampleRate>` (p. ej. `pcm_24000`; se envuelve en un WAV armado en
+  Node, sin ffmpeg). `pcm_44100` y WAV piden plan Pro de ElevenLabs; `pcm_24000` va en Starter/free.
+- Rutas de sonido y `voiceId` son obligatorias si la sección está presente.
 
-Quiet hours use local time, include the start, exclude the end, and support overnight windows. Equal start/end disables the window. Quiet hours also suppress questions. Invalid configuration produces a warning and disables automatic notifications instead of silently using defaults. Missing config uses defaults.
+### Variables de entorno
 
-## Development
+Todo lo del JSON se puede setear por entorno, con la convención `PI_NOTIFY_` + ruta en MAYÚSCULAS
+con guiones bajos. Las variables **pisan** al archivo (se aplican antes de validar).
 
-```sh
-npm ci
-npm run check
-npm audit --omit=dev
-npm pack --dry-run
-```
+| variable | campo |
+| --- | --- |
+| `PI_NOTIFY_ENABLED` | `enabled` |
+| `PI_NOTIFY_SUPPRESS_WHEN_FOCUSED` | `suppressWhenFocused` (sólo macOS) |
+| `PI_NOTIFY_SOUND_TIMEOUT_MS` | `soundTimeoutMs` |
+| `PI_NOTIFY_SOUNDS_IDLE` / `_ERROR` / `_QUESTION` / `_PERMISSION` | `sounds.*` |
+| `PI_NOTIFY_QUIET_ENABLED` / `_QUIET_START` / `_QUIET_END` | `quietHours.*` |
+| `PI_NOTIFY_PHRASE_ENABLED` | `phrase.enabled` |
+| `PI_NOTIFY_PHRASE_PROVIDER` | `phrase.provider` |
+| `PI_NOTIFY_PHRASE_MODEL` | `phrase.model` |
+| `PI_NOTIFY_PHRASE_REASONING` | `phrase.reasoning` (`off`/`minimal`/`low`) |
+| `PI_NOTIFY_PHRASE_KEY_FILE` | `phrase.keyFile` |
+| `PI_NOTIFY_PHRASE_TIMEOUT_MS` | `phrase.timeoutMs` |
+| `PI_NOTIFY_PHRASE_TOTAL_TIMEOUT_MS` | `phrase.totalTimeoutMs` |
+| `PI_NOTIFY_PHRASE_EVENTS` | `phrase.events` (lista separada por comas) |
+| `PI_NOTIFY_PHRASE_MAX_CONTEXT_CHARS` | `phrase.maxContextChars` |
+| `PI_NOTIFY_PHRASE_SYSTEM_PROMPT` | `phrase.systemPrompt` |
+| `PI_NOTIFY_PHRASE_THINKING_LEVEL` | `phrase.thinkingLevel` (legacy, sólo gemini) |
+| `PI_NOTIFY_ELEVENLABS_ENABLED` | `elevenlabs.enabled` |
+| `PI_NOTIFY_ELEVENLABS_VOICE_ID` | `elevenlabs.voiceId` |
+| `PI_NOTIFY_ELEVENLABS_MODEL_ID` | `elevenlabs.modelId` |
+| `PI_NOTIFY_ELEVENLABS_OUTPUT_FORMAT` | `elevenlabs.outputFormat` |
+| `PI_NOTIFY_ELEVENLABS_KEY_FILE` | `elevenlabs.keyFile` |
+| `PI_NOTIFY_ELEVENLABS_TIMEOUT_MS` | `elevenlabs.timeoutMs` |
+| `PI_NOTIFY_ELEVENLABS_CACHE_DIR` | `elevenlabs.cacheDir` |
+| `PI_NOTIFY_ELEVENLABS_VOICE_SETTINGS` | `elevenlabs.voiceSettings` (JSON) |
+| `PI_NOTIFY_LOG` | path del log, o `off` |
 
-Tests mock OS delivery and Pi lifecycle events; they do not pop up notifications. Run `/notify test` and the per-event variants in a real interactive Pi session to verify your desktop and sound permissions. macOS/Windows desktop integration requires testing on those platforms.
+Booleanos: `1/true/yes/si/on` y `0/false/no/off`. Un valor numérico inválido o un `reasoning`
+fuera de `off|minimal|low` tira error de config.
 
-## Publishing
+### API keys
 
-Releases follow the same version-on-`main` workflow as `opencode-ascii`: change `package.json` and `package-lock.json`, then push to `main`. `.github/workflows/release.yaml` runs checks, publishes with npm OIDC trusted publishing, and creates `v<version>` and a GitHub release only after publication succeeds. Source TypeScript is shipped directly for Pi; no build step is needed.
+Se leen de variables de entorno o de archivos, en ese orden (primer valor encontrado). Las
+variables aceptadas son `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OPENCODE_API_KEY`,
+`ELEVENLABS_API_KEY`. Nunca van en el JSON ni en el repo.
 
-For the first publication, a maintainer must authenticate with npm (`npm login`) and run `npm publish --access public`. Then configure the package's npm **Trusted Publisher** with GitHub owner `d3vv3`, repository `pi-notify`, workflow filename `release.yaml`, and no environment. Later version bumps publish without an npm token. Do not enable the first automated release before that setup is complete.
+| proveedor | archivo por defecto | formato |
+| --- | --- | --- |
+| `gemini` | `~/.vika/gemini.key` | la key cruda |
+| `openrouter` | `~/.vika/openrouter.key` | la key cruda |
+| `opencode-go` | `~/.pi/agent/auth.json` → `["opencode-go"].key` | la auth de pi |
+| `elevenlabs` | `~/.vika/elevenlabs.env` | línea `ELEVENLABS_API_KEY=...` |
 
-## Credits and license
+`phrase.keyFile` y `elevenlabs.keyFile` permiten override por archivo (crudo o `NOMBRE=valor`).
 
-MIT. Bundled WAV files are copied unmodified from `@mohak34/opencode-notifier` v0.2.2 (Copyright © 2025 Mohak S); its distributed MIT notice is included at `sounds/LICENSE`. This records the license shipped with the source package, not an independent provenance audit of the recordings. Notification behavior was initially inspired by kdcokenny's [opencode-notify](https://github.com/kdcokenny/opencode-notify), which uses macOS system sound names instead. Not affiliated with the Pi or OpenCode teams.
+## Proveedores (adapters)
+
+`composePhrase(kind, context, cfg)` devuelve la frase o `undefined`. Todo lo demás es igual para
+cualquier provider. Los tres adapters existentes:
+
+- **gemini** — `POST https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent`
+  con header `x-goog-api-key`; pide `responseMimeType: application/json`; `reasoning` se mapea a
+  `thinkingConfig.thinkingLevel` (`minimal` o `low` — Gemini 3.x no tiene "off"; si pedís `off` cae a
+  `minimal`). `model` típico: `gemini-3.1-flash-lite` (el `3.5-flash-lite` tuvo rachas de 503 "high demand").
+- **openrouter** — `POST https://openrouter.ai/api/v1/chat/completions`, Bearer, headers
+  `HTTP-Referer`/`X-Title`, `reasoning: { effort }` (`off` → `none`, `minimal`, `low`).
+  `model` típico: `qwen/qwen4-35b-a3b` (pago barato; no hay `:free` de ese id).
+- **opencode-go** — `POST https://opencode.ai/inference/go/openai/v1/chat/completions`, Bearer y
+  **header obligatorio `x-opencode-session`** (UUID estable por proceso; sin él responde 400
+  `MissingSessionID`), más `User-Agent` propio. `reasoning`: `off` → `thinking: {type:"disabled"}`;
+  `minimal`/`low` → `reasoning_effort`. `model` típico: `deepseek-v4.1-flash`
+  (el "DeepSeek V4.1 Flash 1214" del nombre visible; el id no lleva el 1214).
+
+Respuesta esperada: `{"frase":"..."}` (o el mismo JSON embebido en texto/fences: se extrae con
+tolerancia). Campos `reasoning_content`/`thought` se ignoran. La frase se limpia a ≤140 caracteres.
+
+### Cómo agregar un adapter
+
+1. `src/config.ts`: agregar el nombre a `PhraseProvider` y a la lista de `phrase.provider`.
+2. `src/phrase.ts`: escribir `async function composeX(userText, cfg): Promise<string | undefined>`
+   usando `apiKey(cfg)` y devolviendo `extractPhrase(...)`. Agregar el `case` en `composePhrase`.
+   Si su key va por una variable nueva, sumarla a `KEY_VARS` y a `apiKey()`; si el archivo por defecto
+   es otro, en el mismo `apiKey()`.
+3. Documentarlo acá (endpoint, auth, mapeo de `reasoning`, cuota conocida).
+4. Probar con `node`/jiti sin levantar pi: `composePhrase("idle", "<mensaje>", {...cfg.phrase, provider:"x", model:"y"})`.
+
+`index.ts`, `tts.ts` y `backend.ts` no se tocan para un provider nuevo.
+
+## System prompt
+
+La instrucción que recibe el modelo está en `DEFAULT_SYSTEM` (`src/phrase.ts`): le dice que es Vika,
+hermana mayor rusa de Andréy, castellano rioplatense con alguna palabra en ruso, que resuma en
+primera persona lo que hizo (o lo que pasó) en ≤12 palabras y devuelva `{"frase":"..."}`. Se puede
+reemplazar sin tocar código con `phrase.systemPrompt` en el JSON o `PI_NOTIFY_PHRASE_SYSTEM_PROMPT`.
+
+## Log de diagnóstico
+
+`~/.pi/agent/pi-notify.log` (append, una línea por evento con fecha ISO; `PI_NOTIFY_LOG=off` lo
+apaga). Escriben `session_start` (config), `agent_start`, `message_end`, `tool_result`, y todo el
+camino del aviso: `dynamic skip ...`, `phrase request/ok/error` (ms y frase), `tts ok/error` (ms y
+WAV), `dynamic TOTAL timeout` y `notify kind=... source=dynamic|fixed sound=...`. Es la primera
+parada si algo no suena.
+
+## Caché
+
+`elevenlabs.cacheDir` (default `~/.pi/agent/vika-sounds/generated`): un WAV por hash SHA-256 de
+`voiceId + modelId + outputFormat + voiceSettings + texto`. Frase repetida = misma ruta, no se
+vuelve a pedir. Cambiar la voz, el modelo o los ajustes = WAV nuevo.
+
+## Comandos
+
+`/notify status | on | off | test [idle|error|permission|question]` — `test` fuerza el aviso salteando
+mute y horas de silencio (la frase dinámica también corre, si hay contexto).
+
+## Estructura
+
+- `src/index.ts` — handlers de pi, comandos, `notify()`/`dynamicSound()`, log.
+- `src/config.ts` — parseo/validación, overrides por env (`applyEnv`), defaults.
+- `src/phrase.ts` — system prompt + adapters (`gemini`, `openrouter`, `opencode-go`).
+- `src/tts.ts` — ElevenLabs → PCM → cabecera WAV → caché por hash.
+- `src/backend.ts` — `sendDesktop`: toast (node-notifier/SnoreToast) + reproducción en Windows
+  (PowerShell SoundPlayer, en paralelo) y los caminos macOS/Linux heredados.
+- `sounds/` — WAV bundleados de upstream.
+
+## Créditos y licencia
+
+MIT. Base: [`@d3vv3/pi-notify`](https://github.com/d3vv3/pi-notify) 0.1.1 (sounds de
+`@mohak34/opencode-notifier`, © 2025 Mohak S). Fork de la casa: timeout configurable, audio en
+paralelo, `tool_result isError`, frase dinámica multi-proveedor, voz ElevenLabs con caché, env
+overrides y log. Hecho por Vika con Andréy (2026).

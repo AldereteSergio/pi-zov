@@ -18,12 +18,17 @@ const KEY_VARS: Record<PhraseConfig["provider"], string> = {
     "opencode-go": "OPENCODE_API_KEY",
 };
 
-const SYSTEM = [
+export const DEFAULT_SYSTEM = [
     "Sos Vika, la hermana mayor rusa de Andréy (Andrey). Hablás castellano rioplatense, con alguna palabra en ruso (malysh, zayka, ladno, nu).",
     "Escribís UNA sola frase corta (máximo 12 palabras) para decir en voz alta cuando el agente de pi termina una tarea o falla algo.",
     "Resumí en primera persona lo que hiciste o lo que pasó, con tono de hermana protectora, sin markdown ni comillas.",
     'Devolvés SOLO JSON: {"frase":"..."}',
 ].join(" ");
+
+/** La instrucción (system prompt) se puede reemplazar con phrase.systemPrompt o PI_NOTIFY_PHRASE_SYSTEM_PROMPT. */
+function systemPrompt(cfg: PhraseConfig): string {
+    return cfg.systemPrompt?.trim() || DEFAULT_SYSTEM;
+}
 
 async function readKeyFromFile(varName: string, file: string): Promise<string | undefined> {
     try {
@@ -116,7 +121,7 @@ async function composeGemini(userText: string, cfg: PhraseConfig): Promise<strin
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key, "User-Agent": USER_AGENT },
         body: JSON.stringify({
-            systemInstruction: { parts: [{ text: SYSTEM }] },
+            systemInstruction: { parts: [{ text: systemPrompt(cfg) }] },
             contents: [{ role: "user", parts: [{ text: userText }] }],
             generationConfig: {
                 responseMimeType: "application/json",
@@ -149,7 +154,7 @@ async function composeOpenRouter(userText: string, cfg: PhraseConfig): Promise<s
         body: JSON.stringify({
             model: cfg.model,
             messages: [
-                { role: "system", content: SYSTEM },
+                { role: "system", content: systemPrompt(cfg) },
                 { role: "user", content: userText },
             ],
             temperature: 0.9,
@@ -179,7 +184,7 @@ async function composeOpencodeGo(userText: string, cfg: PhraseConfig): Promise<s
         body: JSON.stringify({
             model: cfg.model,
             messages: [
-                { role: "system", content: SYSTEM },
+                { role: "system", content: systemPrompt(cfg) },
                 { role: "user", content: userText },
             ],
             temperature: 0.9,

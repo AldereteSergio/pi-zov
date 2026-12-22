@@ -17,6 +17,8 @@ export interface PhraseConfig {
   totalTimeoutMs: number;
   events: Kind[];
   maxContextChars: number;
+  /** Reemplaza la instrucción por defecto enviada como system prompt (ver DEFAULT_SYSTEM en phrase.ts). */
+  systemPrompt?: string;
   /** Legacy: sólo para provider gemini. */
   thinkingLevel?: "minimal" | "low" | "medium" | "high";
 }
@@ -143,6 +145,10 @@ export function parseConfig(value: unknown): Config {
       if (!Array.isArray(p.events) || p.events.some((k) => typeof k !== "string" || !kinds.includes(k))) throw new Error("phrase.events must be an array of idle|error|permission|question");
       config.phrase.events = p.events as Kind[];
     }
+    if (p.systemPrompt !== undefined) {
+      if (typeof p.systemPrompt !== "string" || !p.systemPrompt.trim()) throw new Error("phrase.systemPrompt must be a nonempty string");
+      config.phrase.systemPrompt = p.systemPrompt;
+    }
     if (p.thinkingLevel !== undefined) {
       const levels = ["minimal", "low", "medium", "high"];
       if (typeof p.thinkingLevel !== "string" || !levels.includes(p.thinkingLevel)) throw new Error("phrase.thinkingLevel must be minimal|low|medium|high");
@@ -199,13 +205,111 @@ export function configPath(): string {
   return process.env.PI_NOTIFY_CONFIG || join(homedir(), ".pi", "agent", "pi-notify.json");
 }
 
-export async function loadConfig(path = configPath()): Promise<Config> {
-  try {
-    return parseConfig(JSON.parse(await readFile(path, "utf8")));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return parseConfig({});
-    throw error;
+function asObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? { ...(value as Record<string, unknown>) } : {};
+}
+
+/**
+ * Overrides por variables de entorno: todo lo del pi-notify.json se puede setear asi.
+ * Se aplican sobre el objeto leido del archivo y antes de validar con parseConfig.
+ * Convencion: PI_NOTIFY_ + ruta en MAYUSCULAS con guiones bajos (phrase.model -> PI_NOTIFY_PHRASE_MODEL).
+ */
+export function applyEnv(value: unknown, env: NodeJS.ProcessEnv = process.env): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const v = { ...(value as Record<string, unknown>) };
+  const bool = (name: string): boolean | undefined => {
+    const raw = env[name]?.trim().toLowerCase();
+    if (!raw) return undefined;
+    if (["1", "true", "yes", "si", "sí", "on"].includes(raw)) return true;
+    if (["0", "false", "no", "off"].includes(raw)) return false;
+    throw new Error(`${name} must be true/false`);
+  };
+  const num = (name: string): number | undefined => {
+    const raw = env[name]?.trim();
+    if (!raw) return undefined;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) throw new Error(`${name} must be a number`);
+    return n;
+  };
+  const str = (name: string): string | undefined => {
+    const raw = env[name]?.trim();
+    return raw ? raw : undefined;
+  };
+  const put = (target: Record<string, unknown>, key: string, val: unknown) => {
+    if (val !== undefined) target[key] = val;
+  };
+
+  put(v, "enabled", bool("PI_NOTIFY_ENABLED"));
+  put(v, "suppressWhenFocused", bool("PI_NOTIFY_SUPPRESS_WHEN_FOCUSED"));
+  put(v, "soundTimeoutMs", num("PI_NOTIFY_SOUND_TIMEOUT_MS"));
+
+  const soundVars: Record<Kind, string> = {
+    idle: "PI_NOTIFY_SOUNDS_IDLE",
+    error: "PI_NOTIFY_SOUNDS_ERROR",
+    question: "PI_NOTIFY_SOUNDS_QUESTION",
+    permission: "PI_NOTIFY_SOUNDS_PERMISSION",
+  };
+  if (Object.values(soundVars).some((name) => env[name] !== undefined)) {
+    const sounds = asObject(v.sounds);
+    for (const [kind, name] of Object.entries(soundVars) as [Kind, string][]) put(sounds, kind, str(name));
+    v.sounds = sounds;
   }
+
+  if ([bool("PI_NOTIFY_QUIET_ENABLED"), str("PI_NOTIFY_QUIET_START"), str("PI_NOTIFY_QUIET_END")].some((x) => x !== undefined)) {
+    const quiet = asObject(v.quietHours);
+    put(quiet, "enabled", bool("PI_NOTIFY_QUIET_ENABLED"));
+    put(quiet, "start", str("PI_NOTIFY_QUIET_START"));
+    put(quiet, "end", str("PI_NOTIFY_QUIET_END"));
+    v.quietHours = quiet;
+  }
+
+  const phraseEnv = {
+    enabled: bool("PI_NOTIFY_PHRASE_ENABLED"),
+    provider: str("PI_NOTIFY_PHRASE_PROVIDER"),
+    model: str("PI_NOTIFY_PHRASE_MODEL"),
+    reasoning: str("PI_NOTIFY_PHRASE_REASONING"),
+    keyFile: str("PI_NOTIFY_PHRASE_KEY_FILE"),
+    timeoutMs: num("PI_NOTIFY_PHRASE_TIMEOUT_MS"),
+    totalTimeoutMs: num("PI_NOTIFY_PHRASE_TOTAL_TIMEOUT_MS"),
+    maxContextChars: num("PI_NOTIFY_PHRASE_MAX_CONTEXT_CHARS"),
+    thinkingLevel: str("PI_NOTIFY_PHRASE_THINKING_LEVEL"),
+    systemPrompt: str("PI_NOTIFY_PHRASE_SYSTEM_PROMPT"),
+    events: str("PI_NOTIFY_PHRASE_EVENTS")?.split(",").map((x) => x.trim()).filter(Boolean),
+  };
+  if (Object.values(phraseEnv).some((x) => x !== undefined)) {
+    const phrase = asObject(v.phrase);
+    for (const [key, val] of Object.entries(phraseEnv)) put(phrase, key, val);
+    v.phrase = phrase;
+  }
+
+  const settingsRaw = str("PI_NOTIFY_ELEVENLABS_VOICE_SETTINGS");
+  const elevenEnv = {
+    enabled: bool("PI_NOTIFY_ELEVENLABS_ENABLED"),
+    voiceId: str("PI_NOTIFY_ELEVENLABS_VOICE_ID"),
+    modelId: str("PI_NOTIFY_ELEVENLABS_MODEL_ID"),
+    outputFormat: str("PI_NOTIFY_ELEVENLABS_OUTPUT_FORMAT"),
+    keyFile: str("PI_NOTIFY_ELEVENLABS_KEY_FILE"),
+    timeoutMs: num("PI_NOTIFY_ELEVENLABS_TIMEOUT_MS"),
+    cacheDir: str("PI_NOTIFY_ELEVENLABS_CACHE_DIR"),
+    voiceSettings: settingsRaw === undefined ? undefined : (JSON.parse(settingsRaw) as unknown),
+  };
+  if (Object.values(elevenEnv).some((x) => x !== undefined)) {
+    const elevenlabs = asObject(v.elevenlabs);
+    for (const [key, val] of Object.entries(elevenEnv)) put(elevenlabs, key, val);
+    v.elevenlabs = elevenlabs;
+  }
+
+  return v;
+}
+
+export async function loadConfig(path = configPath()): Promise<Config> {
+  let value: unknown = {};
+  try {
+    value = JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return parseConfig(applyEnv(value));
 }
 
 export function isQuiet(config: Config, now = new Date()): boolean {
