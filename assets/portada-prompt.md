@@ -1,7 +1,13 @@
 # Portada de pi-zov — prompt
 
-Generada con `black-forest-labs/flux-3-1-image` (OpenRouter Images MCP), `aspect_ratio: 16:9`,
-2026-12-22. Resultado: `assets/pi-zov-banner.webp` (1400×788; original 1333×750 en la máquina).
+La generación original es de `black-forest-labs/flux-3-1-image` (OpenRouter Images MCP),
+`aspect_ratio: 16:9`, 2026-12-22, con este prompt.
+
+La portada vigente (`assets/pi-zov-banner.webp`, 1400×788) es la **edición de Andréy con Gemini**
+sobre esa base, con un cambio: las ondas ya no llevan campanitas colgando (quedaban raras); la
+campana grande en la mano de la hermana sí queda. El original flux y el jpeg de Gemini están en
+`work/portada/` (fuera del repo).
+
 El prompt se puede reescribir o traducir: la composición deja márgenes libres para recortar y
 toda la tipografía está en dos líneas ("PI-ZOV" arriba y una sola línea abajo).
 
