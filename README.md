@@ -2,6 +2,7 @@
 
 > **Fork local de Vika** sobre `@d3vv3/pi-notify` 0.1.1 — `F:\Programacion\pi-notify-d3vv3`.
 > Cambios: `soundTimeoutMs` (config, default 15000) para pistas de voz largas; en Windows el audio arranca en paralelo al toast (no espera su `timeout`); `tool_result` con `isError` dispara el aviso `error` dentro de un run activo.
+> Además: frase dinámica (`phrase`: Gemini, p. ej. `gemini-3.5-flash-lite` con `thinkingLevel` `minimal` → JSON `{"frase"}` a partir del último mensaje del assistant; `events` default idle/error) y voz (`elevenlabs`: TTS `pcm_*` → WAV cacheado por hash en `cacheDir`, voz `voiceId`, `modelId`, `voiceSettings`); cualquiera de los dos falla o se pasa del timeout → sonido fijo, sin retry.
 
 Native desktop notifications for [Pi](https://pi.dev), with the exact bundled WAV sounds from [@mohak34/opencode-notifier](https://github.com/mohak34/opencode-notifier) v0.2.2, adapted to Pi's lifecycle. No model tools or prompt injection.
 

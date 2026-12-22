@@ -4,6 +4,25 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export type Kind = "idle" | "error" | "permission" | "question";
+export interface PhraseConfig {
+  enabled: boolean;
+  model: string;
+  keyFile?: string;
+  timeoutMs: number;
+  events: Kind[];
+  maxContextChars: number;
+  thinkingLevel?: "minimal" | "low" | "medium" | "high";
+}
+export interface ElevenLabsConfig {
+  enabled: boolean;
+  voiceId: string;
+  modelId: string;
+  outputFormat: string;
+  keyFile?: string;
+  timeoutMs: number;
+  cacheDir: string;
+  voiceSettings?: Record<string, unknown>;
+}
 export interface Config {
   enabled: boolean;
   suppressWhenFocused: boolean;
@@ -11,6 +30,8 @@ export interface Config {
   sounds: Record<Kind, string | false>;
   soundTimeoutMs: number;
   quietHours: { enabled: boolean; start: string; end: string };
+  phrase: PhraseConfig;
+  elevenlabs?: ElevenLabsConfig;
 }
 
 export const bundledSounds: Record<Kind, string> = {
@@ -29,6 +50,7 @@ export function parseConfig(value: unknown): Config {
     sounds: { ...bundledSounds },
     soundTimeoutMs: 15000,
     quietHours: { enabled: false, start: "22:00", end: "08:00" },
+    phrase: { enabled: false, model: "gemini-3.5-flash-lite", timeoutMs: 4000, events: ["idle", "error"], maxContextChars: 1200, thinkingLevel: "minimal" },
   };
   for (const key of ["enabled", "suppressWhenFocused"] as const) {
     if (v[key] !== undefined) {
@@ -71,6 +93,83 @@ export function parseConfig(value: unknown): Config {
         config.quietHours[key] = q[key];
       }
     }
+  }
+  if (v.phrase !== undefined) {
+    if (!v.phrase || typeof v.phrase !== "object" || Array.isArray(v.phrase)) throw new Error("phrase must be an object");
+    const p = v.phrase as Record<string, unknown>;
+    if (p.enabled !== undefined) {
+      if (typeof p.enabled !== "boolean") throw new Error("phrase.enabled must be boolean");
+      config.phrase.enabled = p.enabled;
+    }
+    if (p.model !== undefined) {
+      if (typeof p.model !== "string" || !p.model.trim()) throw new Error("phrase.model must be a nonempty string");
+      config.phrase.model = p.model.trim();
+    }
+    if (p.keyFile !== undefined) {
+      if (typeof p.keyFile !== "string" || !p.keyFile.trim()) throw new Error("phrase.keyFile must be a nonempty string");
+      config.phrase.keyFile = p.keyFile;
+    }
+    if (p.timeoutMs !== undefined) {
+      if (typeof p.timeoutMs !== "number" || !Number.isFinite(p.timeoutMs) || p.timeoutMs < 500) throw new Error("phrase.timeoutMs must be a number of milliseconds (>= 500)");
+      config.phrase.timeoutMs = p.timeoutMs;
+    }
+    if (p.maxContextChars !== undefined) {
+      if (typeof p.maxContextChars !== "number" || !Number.isInteger(p.maxContextChars) || p.maxContextChars < 100) throw new Error("phrase.maxContextChars must be an integer >= 100");
+      config.phrase.maxContextChars = p.maxContextChars;
+    }
+    if (p.events !== undefined) {
+      const kinds = ["idle", "error", "permission", "question"];
+      if (!Array.isArray(p.events) || p.events.some((k) => typeof k !== "string" || !kinds.includes(k))) throw new Error("phrase.events must be an array of idle|error|permission|question");
+      config.phrase.events = p.events as Kind[];
+    }
+    if (p.thinkingLevel !== undefined) {
+      const levels = ["minimal", "low", "medium", "high"];
+      if (typeof p.thinkingLevel !== "string" || !levels.includes(p.thinkingLevel)) throw new Error("phrase.thinkingLevel must be minimal|low|medium|high");
+      config.phrase.thinkingLevel = p.thinkingLevel as PhraseConfig["thinkingLevel"];
+    }
+  }
+  if (v.elevenlabs !== undefined) {
+    if (!v.elevenlabs || typeof v.elevenlabs !== "object" || Array.isArray(v.elevenlabs)) throw new Error("elevenlabs must be an object");
+    const e = v.elevenlabs as Record<string, unknown>;
+    const elevenlabs: ElevenLabsConfig = {
+      enabled: true,
+      voiceId: "",
+      modelId: "eleven_v4",
+      outputFormat: "pcm_24000",
+      timeoutMs: 8000,
+      cacheDir: join(homedir(), ".pi", "agent", "vika-sounds", "generated"),
+    };
+    if (e.enabled !== undefined) {
+      if (typeof e.enabled !== "boolean") throw new Error("elevenlabs.enabled must be boolean");
+      elevenlabs.enabled = e.enabled;
+    }
+    if (typeof e.voiceId !== "string" || !e.voiceId.trim()) throw new Error("elevenlabs.voiceId is required");
+    elevenlabs.voiceId = e.voiceId.trim();
+    if (e.modelId !== undefined) {
+      if (typeof e.modelId !== "string" || !e.modelId.trim()) throw new Error("elevenlabs.modelId must be a nonempty string");
+      elevenlabs.modelId = e.modelId.trim();
+    }
+    if (e.outputFormat !== undefined) {
+      if (typeof e.outputFormat !== "string" || !/^pcm_\d+$/.test(e.outputFormat)) throw new Error("elevenlabs.outputFormat must be pcm_<sampleRate> (e.g. pcm_24000)");
+      elevenlabs.outputFormat = e.outputFormat;
+    }
+    if (e.keyFile !== undefined) {
+      if (typeof e.keyFile !== "string" || !e.keyFile.trim()) throw new Error("elevenlabs.keyFile must be a nonempty string");
+      elevenlabs.keyFile = e.keyFile;
+    }
+    if (e.timeoutMs !== undefined) {
+      if (typeof e.timeoutMs !== "number" || !Number.isFinite(e.timeoutMs) || e.timeoutMs < 1000) throw new Error("elevenlabs.timeoutMs must be a number of milliseconds (>= 1000)");
+      elevenlabs.timeoutMs = e.timeoutMs;
+    }
+    if (e.cacheDir !== undefined) {
+      if (typeof e.cacheDir !== "string" || !e.cacheDir.trim()) throw new Error("elevenlabs.cacheDir must be a nonempty string");
+      elevenlabs.cacheDir = e.cacheDir;
+    }
+    if (e.voiceSettings !== undefined) {
+      if (!e.voiceSettings || typeof e.voiceSettings !== "object" || Array.isArray(e.voiceSettings)) throw new Error("elevenlabs.voiceSettings must be an object");
+      elevenlabs.voiceSettings = e.voiceSettings as Record<string, unknown>;
+    }
+    config.elevenlabs = elevenlabs;
   }
   return config;
 }

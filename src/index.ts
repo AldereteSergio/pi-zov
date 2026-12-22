@@ -2,6 +2,31 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { basename } from "node:path";
 import { configPath, isQuiet, loadConfig, parseConfig, type Config, type Kind } from "./config.js";
 import { isFocused, sendDesktop, terminalApp } from "./backend.js";
+import { composePhrase } from "./phrase.js";
+import { synthesize } from "./tts.js";
+
+/** Texto plano de un mensaje del assistant (ignora thinking y tool calls). */
+function assistantText(message: unknown): string {
+  if (!message || typeof message !== "object") return "";
+  const m = message as { role?: string; content?: unknown };
+  if (m.role !== "assistant" || !Array.isArray(m.content)) return "";
+  return m.content
+    .filter((p): p is { type: "text"; text: string } => Boolean(p) && (p as { type?: string }).type === "text" && typeof (p as { text?: unknown }).text === "string")
+    .map((p) => p.text)
+    .join("\n")
+    .trim();
+}
+
+/** Texto plano del content de un tool_result. */
+function toolResultText(content: unknown): string {
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((p): p is { type: "text"; text: string } => Boolean(p) && (p as { type?: string }).type === "text" && typeof (p as { text?: unknown }).text === "string")
+    .map((p) => p.text)
+    .join("\n")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 interface Dependencies {
   load: () => Promise<Config>;
@@ -20,6 +45,8 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
   const questionCalls = new Set<string>();
   const permissionRequests = new Set<string>();
   let sessionContext: ExtensionContext | undefined;
+  let lastAssistantText: string | undefined;
+  let lastToolError: { tool: string; message: string } | undefined;
 
   // The permission system can render its own UI rather than ctx.ui.confirm.
   pi.events.on("permissions:ui_prompt", (data: unknown) => {
@@ -42,6 +69,31 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
     else console.warn(`pi-notify: ${message}`);
   }
 
+  function voiceContext(kind: Kind): string | undefined {
+    if (kind === "idle") return lastAssistantText;
+    if (kind === "error") {
+      if (lastToolError) return `La herramienta "${lastToolError.tool}" falló: ${lastToolError.message}`;
+      return lastAssistantText;
+    }
+    return undefined;
+  }
+
+  /** Frase que Vika dijo + voz de ElevenLabs → ruta del WAV. undefined = usar el sonido fijo. */
+  async function dynamicSound(kind: Kind): Promise<string | undefined> {
+    const phrase = config.phrase;
+    const elevenlabs = config.elevenlabs;
+    if (!phrase.enabled || !elevenlabs?.enabled || !phrase.events.includes(kind)) return undefined;
+    const context = voiceContext(kind);
+    if (!context) return undefined;
+    try {
+      const text = await composePhrase(kind, context.slice(0, phrase.maxContextChars), phrase);
+      if (!text) return undefined;
+      return await synthesize(text, elevenlabs);
+    } catch {
+      return undefined; // sin retry: cae al sonido fijo
+    }
+  }
+
   async function notify(kind: Kind, ctx: ExtensionContext, force = false): Promise<void> {
     if (stopped || ctx.mode !== "tui") return;
     if (!force && (!config.enabled || isQuiet(config))) return;
@@ -52,7 +104,9 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
         catch { warn(ctx, "Could not detect terminal focus; sending notifications anyway."); }
         if (focused) return;
       }
-      if (!stopped) await deps.send(kind, config, ctx.cwd);
+      const dynamic = await dynamicSound(kind);
+      const sendConfig = dynamic ? { ...config, sounds: { ...config.sounds, [kind]: dynamic } } : config;
+      if (!stopped) await deps.send(kind, sendConfig, ctx.cwd);
     } catch {
       warn(ctx, "Notification or audio playback failed. Check the platform requirements in README.md.");
     }
@@ -64,6 +118,8 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
     permissionRequests.clear();
     running = false;
     outcome = "completed";
+    lastAssistantText = undefined;
+    lastToolError = undefined;
     warnings.clear();
     questionCalls.clear();
     try { config = await deps.load(); }
@@ -72,7 +128,11 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
       warn(ctx, `Invalid configuration at ${configPath()}; notifications disabled. Fix it and /reload.`);
     }
   });
-  pi.on("agent_start", () => { running = true; outcome = "completed"; questionCalls.clear(); });
+  pi.on("agent_start", () => { running = true; outcome = "completed"; questionCalls.clear(); lastAssistantText = undefined; lastToolError = undefined; });
+  pi.on("message_end", (event) => {
+    const text = assistantText(event.message);
+    if (text) lastAssistantText = text;
+  });
   // This boundary carries the final run outcome; agent_end may precede retries.
   pi.on("agent_before_settle", (event) => { outcome = event.outcome; });
   pi.on("agent_settled", (event, ctx) => {
@@ -91,7 +151,10 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
   pi.on("tool_result", (event, ctx) => {
     questionCalls.delete(event.toolCallId);
     // Un tool que devuelve error (isError) avisa con el sonido de error, solo dentro de un run activo.
-    if (event.isError && running) void notify("error", ctx);
+    if (event.isError) {
+      lastToolError = { tool: (event as { toolName?: string }).toolName ?? "herramienta", message: toolResultText(event.content).slice(0, 300) };
+      if (running) void notify("error", ctx);
+    }
   });
   pi.on("ui_prompt_start", (event, ctx) => {
     // Only agent-related dialogs need attention alerts, not startup/reload UI.
@@ -110,7 +173,8 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
         config.enabled = action === "on";
         ctx.ui.notify(`pi-notify ${config.enabled ? "enabled" : "disabled"} for this session`, "info");
       } else if (action === "status") {
-        ctx.ui.notify(`pi-notify: ${config.enabled ? "on" : "off"} · ${basename(ctx.cwd)} · config: ${configPath()}`, "info");
+        const voice = config.phrase.enabled && config.elevenlabs?.enabled ? ` · voz dinámica on (${config.phrase.model} → ${config.elevenlabs.modelId})` : "";
+        ctx.ui.notify(`pi-notify: ${config.enabled ? "on" : "off"} · ${basename(ctx.cwd)} · config: ${configPath()}${voice}`, "info");
       } else if (action === "test" && ["idle", "error", "permission", "question"].includes(kind) && rest.length === 0) {
         await notify(kind as Kind, ctx, true);
       } else {
