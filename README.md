@@ -64,7 +64,7 @@ On macOS, completion/error notifications are suppressed when the detected termin
 /notify test question           Test question notification
 ```
 
-Tests deliberately bypass mute, quiet hours and focus suppression; sound settings still apply. Delivery failures warn without failing or blocking the agent; event delivery runs asynchronously. Each external command is limited to five seconds. A notification or playback already submitted to the OS may finish after shutdown.
+Tests deliberately bypass mute, quiet hours and focus suppression; sound settings still apply. Delivery failures warn without failing or blocking the agent; event delivery runs asynchronously. External commands are limited to five seconds by default (`soundTimeoutMs` applies to the sound playback). A notification or playback already submitted to the OS may finish after shutdown.
 
 ## Configuration
 
@@ -82,7 +82,7 @@ Optional file: `~/.pi/agent/pi-notify.json`. Override the path with `PI_NOTIFY_C
 }
 ```
 
-Omit `sounds` to use the bundled defaults above. To customize, add e.g. `"sounds": { "idle": "/absolute/path/custom.wav", "error": false }`. Each sound accepts an **absolute path** (no `~` expansion), a macOS system sound name, or `false` for silence. Named sounds on Linux are silent; Windows named sounds select the standard system notification sound. If you explicitly override `permission` and omit `question`, the question sound inherits that override; otherwise it keeps its own bundled WAV. macOS files use `afplay`; Linux uses `paplay`; Windows requires WAV. Audio files longer than five seconds may be cut short by the command timeout.
+Omit `sounds` to use the bundled defaults above. To customize, add e.g. `"sounds": { "idle": "/absolute/path/custom.wav", "error": false }`. Each sound accepts an **absolute path** (no `~` expansion), a macOS system sound name, or `false` for silence. Named sounds on Linux are silent; Windows named sounds select the standard system notification sound. If you explicitly override `permission` and omit `question`, the question sound inherits that override; otherwise it keeps its own bundled WAV. macOS files use `afplay`; Linux uses `paplay`; Windows requires WAV. Audio files longer than five seconds may be cut short by the command timeout — this fork's `soundTimeoutMs` (default 15000) raises that limit for WAV playback.
 
 Optional `"terminal": "Ghostty"` overrides macOS application detection. If you previously configured Glass/Basso/Submarine, remove those overrides to use the bundled sounds.
 

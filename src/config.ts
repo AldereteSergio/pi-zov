@@ -9,6 +9,7 @@ export interface Config {
   suppressWhenFocused: boolean;
   terminal?: string;
   sounds: Record<Kind, string | false>;
+  soundTimeoutMs: number;
   quietHours: { enabled: boolean; start: string; end: string };
 }
 
@@ -26,6 +27,7 @@ export function parseConfig(value: unknown): Config {
     enabled: true,
     suppressWhenFocused: true,
     sounds: { ...bundledSounds },
+    soundTimeoutMs: 15000,
     quietHours: { enabled: false, start: "22:00", end: "08:00" },
   };
   for (const key of ["enabled", "suppressWhenFocused"] as const) {
@@ -49,6 +51,12 @@ export function parseConfig(value: unknown): Config {
       }
     }
     if (sounds.question === undefined && sounds.permission !== undefined) config.sounds.question = config.sounds.permission;
+  }
+  if (v.soundTimeoutMs !== undefined) {
+    if (typeof v.soundTimeoutMs !== "number" || !Number.isFinite(v.soundTimeoutMs) || v.soundTimeoutMs < 1000) {
+      throw new Error("soundTimeoutMs must be a number of milliseconds (>= 1000)");
+    }
+    config.soundTimeoutMs = v.soundTimeoutMs;
   }
   if (v.quietHours !== undefined) {
     if (!v.quietHours || typeof v.quietHours !== "object" || Array.isArray(v.quietHours)) throw new Error("quietHours must be an object");
