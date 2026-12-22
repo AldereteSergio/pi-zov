@@ -105,28 +105,43 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
       log(`dynamic skip kind=${kind}: sin contexto (lastAssistantText/lastToolError vacíos)`);
       return undefined;
     }
-    const phraseStarted = Date.now();
-    let text: string | undefined;
+    // Tope total (frase + TTS): si vence, cae al WAV fijo sin retry. Variable: phrase.totalTimeoutMs.
+    const work = (async (): Promise<string | undefined> => {
+      const phraseStarted = Date.now();
+      let text: string | undefined;
+      try {
+        log(`phrase request kind=${kind} provider=${phrase.provider} model=${phrase.model} reasoning=${phrase.reasoning} ctx=${context.length} chars`);
+        text = await composePhrase(kind, context.slice(0, phrase.maxContextChars), phrase);
+      } catch (error) {
+        log(`phrase error kind=${kind} (${Date.now() - phraseStarted}ms): ${error instanceof Error ? error.message : String(error)}`);
+        return undefined;
+      }
+      if (!text) {
+        log(`phrase empty kind=${kind} (${Date.now() - phraseStarted}ms)`);
+        return undefined;
+      }
+      log(`phrase ok kind=${kind} (${Date.now() - phraseStarted}ms): ${JSON.stringify(text)}`);
+      const ttsStarted = Date.now();
+      try {
+        const file = await synthesize(text, elevenlabs);
+        log(`tts ok kind=${kind} (${Date.now() - ttsStarted}ms): ${file}`);
+        return file;
+      } catch (error) {
+        log(`tts error kind=${kind} (${Date.now() - ttsStarted}ms): ${error instanceof Error ? error.message : String(error)}`);
+        return undefined; // sin retry: cae al sonido fijo
+      }
+    })();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => {
+        log(`dynamic TOTAL timeout kind=${kind} (${phrase.totalTimeoutMs}ms)`);
+        resolve(undefined);
+      }, phrase.totalTimeoutMs);
+    });
     try {
-      log(`phrase request kind=${kind} model=${phrase.model} ctx=${context.length} chars`);
-      text = await composePhrase(kind, context.slice(0, phrase.maxContextChars), phrase);
-    } catch (error) {
-      log(`phrase error kind=${kind} (${Date.now() - phraseStarted}ms): ${error instanceof Error ? error.message : String(error)}`);
-      return undefined;
-    }
-    if (!text) {
-      log(`phrase empty kind=${kind} (${Date.now() - phraseStarted}ms)`);
-      return undefined;
-    }
-    log(`phrase ok kind=${kind} (${Date.now() - phraseStarted}ms): ${JSON.stringify(text)}`);
-    const ttsStarted = Date.now();
-    try {
-      const file = await synthesize(text, elevenlabs);
-      log(`tts ok kind=${kind} (${Date.now() - ttsStarted}ms): ${file}`);
-      return file;
-    } catch (error) {
-      log(`tts error kind=${kind} (${Date.now() - ttsStarted}ms): ${error instanceof Error ? error.message : String(error)}`);
-      return undefined; // sin retry: cae al sonido fijo
+      return await Promise.race([work, deadline]);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 

@@ -4,13 +4,20 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export type Kind = "idle" | "error" | "permission" | "question";
+export type PhraseProvider = "gemini" | "openrouter" | "opencode-go";
+export type PhraseReasoning = "off" | "minimal" | "low";
 export interface PhraseConfig {
   enabled: boolean;
+  provider: PhraseProvider;
   model: string;
+  reasoning: PhraseReasoning;
   keyFile?: string;
   timeoutMs: number;
+  /** Tope total para frase + TTS; si se pasa, suena el WAV fijo (sin retry). */
+  totalTimeoutMs: number;
   events: Kind[];
   maxContextChars: number;
+  /** Legacy: sólo para provider gemini. */
   thinkingLevel?: "minimal" | "low" | "medium" | "high";
 }
 export interface ElevenLabsConfig {
@@ -50,7 +57,7 @@ export function parseConfig(value: unknown): Config {
     sounds: { ...bundledSounds },
     soundTimeoutMs: 15000,
     quietHours: { enabled: false, start: "22:00", end: "08:00" },
-    phrase: { enabled: false, model: "gemini-3.5-flash-lite", timeoutMs: 4000, events: ["idle", "error"], maxContextChars: 1200, thinkingLevel: "minimal" },
+    phrase: { enabled: false, provider: "gemini", model: "gemini-3.5-flash-lite", reasoning: "off", timeoutMs: 12000, totalTimeoutMs: 15000, events: ["idle", "error"], maxContextChars: 1200, thinkingLevel: "minimal" },
   };
   for (const key of ["enabled", "suppressWhenFocused"] as const) {
     if (v[key] !== undefined) {
@@ -100,6 +107,20 @@ export function parseConfig(value: unknown): Config {
     if (p.enabled !== undefined) {
       if (typeof p.enabled !== "boolean") throw new Error("phrase.enabled must be boolean");
       config.phrase.enabled = p.enabled;
+    }
+    if (p.provider !== undefined) {
+      const providers: PhraseProvider[] = ["gemini", "openrouter", "opencode-go"];
+      if (typeof p.provider !== "string" || !providers.includes(p.provider as PhraseProvider)) throw new Error("phrase.provider must be gemini|openrouter|opencode-go");
+      config.phrase.provider = p.provider as PhraseProvider;
+    }
+    if (p.reasoning !== undefined) {
+      const levels: PhraseReasoning[] = ["off", "minimal", "low"];
+      if (typeof p.reasoning !== "string" || !levels.includes(p.reasoning as PhraseReasoning)) throw new Error("phrase.reasoning must be off|minimal|low (no usamos razonamientos más altos)");
+      config.phrase.reasoning = p.reasoning as PhraseReasoning;
+    }
+    if (p.totalTimeoutMs !== undefined) {
+      if (typeof p.totalTimeoutMs !== "number" || !Number.isFinite(p.totalTimeoutMs) || p.totalTimeoutMs < 1000) throw new Error("phrase.totalTimeoutMs must be a number of milliseconds (>= 1000)");
+      config.phrase.totalTimeoutMs = p.totalTimeoutMs;
     }
     if (p.model !== undefined) {
       if (typeof p.model !== "string" || !p.model.trim()) throw new Error("phrase.model must be a nonempty string");
