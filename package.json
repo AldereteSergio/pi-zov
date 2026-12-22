@@ -37,7 +37,7 @@
     "@earendil-works/pi-coding-agent": "*"
   },
   "dependencies": {
-    "node-notifier": "^11.0.0"
+    "node-notifier": "^12.1.0"
   },
   "author": "Vika y Andréy",
   "bugs": {
