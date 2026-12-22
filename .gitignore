@@ -1,2 +1,23 @@
+# deps
 node_modules
+
+# trabajo local (notas, reviews, temporales)
 work/
+
+# secretos y entorno: cinturón (nunca deberían estar trackeados)
+.env
+.env.*
+*.key
+*.pem
+*.p12
+auth.json
+.pi/
+
+# paquetes y temporales
+*.tgz
+*.log
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
