@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 700" width="1400" height="700" role="img" aria-labelledby="title desc">
+  <title id="title">pi-zov pipeline</title>
+  <desc id="desc">Flujo de un aviso: eventos de pi pasan el gate y la frase dinámica (LLM) se dice con ElevenLabs; si algo falla o vence el deadline, cae al WAV fijo. El log es transversal.</desc>
+
+  <style>
+    .t    { font-family: 'Segoe UI', system-ui, -apple-system, Arial, sans-serif; fill: #2A211B; }
+    .mono { font-family: Consolas, 'SFMono-Regular', ui-monospace, Menlo, monospace; fill: #2A211B; }
+    .hd   { font-family: 'Segoe UI', system-ui, -apple-system, Arial, sans-serif; font-weight: 700; fill: #8A6414; letter-spacing: 1.8px; }
+    .cr   { fill: #A51B20; }
+    .teal { fill: #1E4F4A; }
+    .ite  { font-style: italic; }
+    .box  { fill: #FCF8EC; stroke: #2A211B; stroke-width: 1.6; }
+    .pill { fill: #F1E3C0; stroke: #2A211B; stroke-width: 1.2; }
+    .dyn  { fill: #FBF3E2; stroke: #A51B20; stroke-width: 1.8; }
+    .fb   { fill: #EDF0E2; stroke: #1E4F4A; stroke-width: 2; stroke-dasharray: 7 4; }
+    .sarrow { stroke: #A51B20; stroke-width: 2.2; fill: none; marker-end: url(#ah-cr); }
+    .darrow { stroke: #1E4F4A; stroke-width: 1.8; fill: none; stroke-dasharray: 6 4; marker-end: url(#ah-teal); }
+    .garrow { stroke: #8A6414; stroke-width: 1.6; fill: none; stroke-dasharray: 4 3; marker-end: url(#ah-gold); }
+    .bus  { stroke: #2A211B; stroke-width: 1.6; fill: none; }
+  </style>
+
+  <defs>
+    <marker id="ah-cr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#A51B20"/>
+    </marker>
+    <marker id="ah-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#1E4F4A"/>
+    </marker>
+    <marker id="ah-gold" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#8A6414"/>
+    </marker>
+  </defs>
+
+  <!-- fondo crema explícito -->
+  <rect x="0" y="0" width="1400" height="700" fill="#F6EFDC"/>
+  <rect x="0.8" y="0.8" width="1398.4" height="698.4" fill="none" stroke="#E2D6B8" stroke-width="1.6"/>
+
+  <!-- ================= headers ================= -->
+  <text class="hd" x="20"   y="34" font-size="13">1 · PI EVENTS</text>
+  <text class="hd" x="252"  y="34" font-size="13">2 · GATE</text>
+  <text class="hd" x="396"  y="34" font-size="13">3 · DYNAMIC ALERT — LLM + VOICE</text>
+  <text class="hd" x="1000" y="34" font-size="13">4 · DELIVERY</text>
+
+  <!-- ================= col 1: events ================= -->
+  <g>
+    <rect class="box" x="16" y="104" width="212" height="70" rx="10"/>
+    <text class="mono" x="28" y="130" font-size="13" font-weight="700">message_end</text>
+    <text class="t" x="28" y="152" font-size="12.5">saves the last assistant reply</text>
+
+    <rect class="box" x="16" y="186" width="212" height="70" rx="10"/>
+    <text class="mono" x="28" y="212" font-size="13" font-weight="700">tool_result isError</text>
+    <text class="t" x="28" y="234" font-size="12.5">saves tool name + error text → error</text>
+
+    <rect class="box" x="16" y="268" width="212" height="70" rx="10"/>
+    <text class="mono" x="28" y="294" font-size="13" font-weight="700">agent_settled</text>
+    <text class="t" x="28" y="316" font-size="12.5">turn finished → idle (or error)</text>
+
+    <rect class="box" x="16" y="350" width="212" height="70" rx="10"/>
+    <text class="mono" x="28" y="376" font-size="11.5" font-weight="700">tool_call · ui_prompt_start</text>
+    <text class="t" x="28" y="398" font-size="12.5">→ question / permission</text>
+  </g>
+
+  <!-- bus de eventos -->
+  <path class="bus" d="M228,139 H238 M228,221 H238 M228,303 H238 M228,385 H238 M238,139 V385"/>
+  <path class="sarrow" d="M238,180 H252"/>
+
+  <!-- ================= col 2: gate ================= -->
+  <rect class="box" x="252" y="128" width="124" height="104" rx="10" fill="#F1E7CE"/>
+  <text class="t" x="314" y="152" font-size="16" font-weight="700" text-anchor="middle">gate</text>
+  <text class="t" x="314" y="170" font-size="11.5" text-anchor="middle">tui mode only</text>
+  <text class="t" x="314" y="184" font-size="11.5" text-anchor="middle">enabled</text>
+  <text class="t" x="314" y="198" font-size="11.5" text-anchor="middle">outside quietHours</text>
+  <text class="t" x="314" y="212" font-size="11.5" text-anchor="middle">not aborted (Esc)</text>
+
+  <path class="garrow" d="M314,232 V252"/>
+  <rect x="252" y="252" width="124" height="44" rx="8" fill="#FBF5E6" stroke="#8A6414" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <text class="t" x="314" y="271" font-size="12.5" text-anchor="middle" font-weight="700">denied → silent</text>
+  <text class="t" x="314" y="286" font-size="10.5" text-anchor="middle">no toast, no sound</text>
+
+  <!-- gate -> LLM -->
+  <path class="sarrow" d="M376,180 H396"/>
+
+  <!-- ================= col 3: deadline bracket ================= -->
+  <rect x="386" y="80" width="540" height="208" rx="14" fill="none" stroke="#A51B20" stroke-width="2.2" stroke-dasharray="9 5"/>
+  <text class="t cr" x="398" y="99" font-size="13" font-weight="700">deadline · totalTimeoutMs 15 s</text>
+  <text class="t cr" x="914" y="99" font-size="11" text-anchor="end">expires → fallback (the job keeps running → caches its WAV)</text>
+
+  <!-- LLM box -->
+  <rect class="dyn" x="396" y="112" width="244" height="160" rx="10"/>
+  <text class="t" x="410" y="138" font-size="15.5" font-weight="700">LLM writes the phrase</text>
+  <text class="mono" x="410" y="155" font-size="12">composePhrase()</text>
+  <text class="t" x="410" y="171" font-size="11">context ≤ 1200 chars · last reply/error</text>
+  <text class="t" x="410" y="187" font-size="11">gemini · openrouter · opencode-go</text>
+  <text class="t" x="410" y="203" font-size="11">reasoning off | minimal | low</text>
+  <text class="t" x="410" y="219" font-size="11">timeoutMs 12 s</text>
+  <rect class="pill" x="410" y="228" width="216" height="32" rx="8"/>
+  <text class="mono" x="518" y="249" font-size="12" text-anchor="middle">JSON {&quot;frase&quot;} · ≤140 chars</text>
+
+  <!-- arrow LLM -> voice -->
+  <path class="sarrow" d="M640,180 H672"/>
+
+  <!-- Voice box -->
+  <rect class="dyn" x="672" y="112" width="244" height="160" rx="10"/>
+  <text class="t" x="686" y="138" font-size="15.5" font-weight="700">Voice says it — ElevenLabs</text>
+  <text class="mono" x="686" y="156" font-size="12">synthesize()</text>
+  <text class="t" x="686" y="173" font-size="11.5">POST → PCM → WAV · timeoutMs 8 s</text>
+  <text class="t" x="686" y="190" font-size="11.5">cache hash(text+voice+model+settings)</text>
+  <text class="t" x="686" y="206" font-size="11.5">hit → reuse WAV (skip POST)</text>
+  <text class="t ite" x="686" y="226" font-size="10.5">cache only skips TTS —</text>
+  <text class="t ite" x="686" y="238" font-size="10.5">the phrase is asked to the LLM every time</text>
+  <text class="t" x="686" y="256" font-size="10.5">cache files: &lt;hash&gt;.wav + .txt/.json</text>
+
+  <!-- voice -> delivery -->
+  <path class="sarrow" d="M916,180 H1000"/>
+  <text class="t cr" x="958" y="170" font-size="10.5" text-anchor="middle">dynamic WAV</text>
+
+  <!-- ================= col 4: delivery ================= -->
+  <rect class="box" x="1000" y="112" width="384" height="248" rx="12" fill="#FBF5E6"/>
+  <text class="t" x="1016" y="138" font-size="16" font-weight="700">sendDesktop()</text>
+
+  <rect class="pill" x="1016" y="150" width="352" height="44" rx="8"/>
+  <text class="t" x="1028" y="178" font-size="13">toast · SnoreToast — 2 s</text>
+
+  <rect class="pill" x="1016" y="204" width="352" height="62" rx="8"/>
+  <text class="t" x="1028" y="230" font-size="13">play the WAV · PowerShell SoundPlayer</text>
+  <text class="t" x="1028" y="252" font-size="11.5">timeout soundTimeoutMs 15 s</text>
+
+  <text class="t ite" x="1016" y="290" font-size="12">toast and sound start in parallel</text>
+  <text class="t" x="1016" y="320" font-size="12.5" font-weight="700">→ you see the toast and hear the alert</text>
+
+  <!-- ================= fallback lane ================= -->
+  <rect class="fb" x="386" y="420" width="540" height="100" rx="12"/>
+  <text class="t teal" x="400" y="447" font-size="16" font-weight="700">Fallback → fixed WAV  sounds[kind]</text>
+  <text class="t cr" x="400" y="470" font-size="13" font-weight="700">no retries</text>
+  <text class="t" x="476" y="470" font-size="12.5">· plays the configured fixed sound (idle · error · question · permission)</text>
+  <text class="t teal" x="400" y="494" font-size="11.5">also when phrase/voice is disabled, or the event is not in phrase.events</text>
+
+  <!-- pipeline -> fallback (errors/timeout) -->
+  <path class="darrow" d="M656,288 V420"/>
+  <text class="t teal" x="668" y="346" font-size="12.5">no phrase · empty · provider error · timeout</text>
+  <text class="t teal ite" x="668" y="362" font-size="11">(deadline expiry included)</text>
+
+  <!-- question/permission direct: skip LLM+TTS -->
+  <path class="darrow" d="M122,420 V470 H386"/>
+  <text class="t teal" x="130" y="446" font-size="12.5">question / permission</text>
+  <text class="t teal" x="130" y="460" font-size="11">after gate · no context → skips LLM &amp; TTS</text>
+
+  <!-- fallback -> delivery -->
+  <path class="darrow" d="M926,470 H1130 V360"/>
+  <text class="t teal" x="1010" y="462" font-size="11.5">fixed WAV</text>
+
+  <!-- ================= notes ================= -->
+  <text class="t" x="16" y="548" font-size="11.5">notes · /notify test skips mute and quietHours (still runs the dynamic path).</text>
+  <text class="t" x="16" y="566" font-size="11.5">· macOS only: suppressWhenFocused for idle/error (never for question/permission).</text>
+  <text class="t" x="16" y="584" font-size="11.5">· tool_result isError alerts at once, even if the run goes on (agent_settled may still end idle).</text>
+
+  <!-- ================= log strip ================= -->
+  <rect x="16" y="612" width="1368" height="48" rx="10" fill="#2A211B"/>
+  <text x="32" y="642" font-size="12.5" class="t" style="fill:#F6EFDC"><tspan class="mono" style="fill:#E9C46A" font-size="12.5">log → ~/.pi/agent/pi-zov.log</tspan><tspan style="fill:#F6EFDC"> · every stage above appends a line · best-effort · PI_ZOV_LOG=off</tspan></text>
+</svg>
