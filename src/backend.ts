@@ -58,7 +58,7 @@ export async function sendDesktop(
   } else if (platform === "win32") {
     if (sound && isAbsolute(sound) && !sound.toLowerCase().endsWith(".wav")) throw new Error("Windows custom sounds require a WAV file");
     const toast = new Promise<void>((resolve, reject) => {
-      notifier.notify({ title, message, sound: Boolean(sound && !isAbsolute(sound)), wait: false, timeout: 5 }, (error) => {
+      notifier.notify({ title, message, sound: Boolean(sound && !isAbsolute(sound)), wait: false, timeout: 2 }, (error) => {
         if (error) reject(new Error("Windows desktop notification failed"));
         else resolve();
       });
