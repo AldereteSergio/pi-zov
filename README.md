@@ -1,4 +1,4 @@
-<img src="assets/pi-zov-banner.webp" alt="PI-ZOV — voice notifications for pi" width="100%">
+<img src="https://raw.githubusercontent.com/AldereteSergio/pi-zov/main/assets/pi-zov-banner.webp" alt="PI-ZOV — voice notifications for pi" width="100%">
 
 # pi-zov — la voz de pi
 
@@ -30,7 +30,7 @@ macOS y Linux se hereda de la base MIT (ver Créditos y licencia, al final).
 
 ## Cómo funciona
 
-<img src="assets/pipeline.svg" alt="Diagrama del pipeline de pi-zov: los eventos de pi (message_end, tool_result isError, agent_settled, tool_call/ui_prompt_start) pasan por el gate (solo modo tui, habilitado, fuera de quietHours, no abortado); idle y error con contexto entran al pipeline dinámico — un LLM escribe la frase y ElevenLabs la vuelve un WAV, con deadline total de 15 s —; question y permission, y cualquier fallo o vencimiento, caen al WAV fijo sounds[kind] sin reintentos; el WAV elegido va a sendDesktop, que lanza toast y sonido en paralelo; cada etapa escribe en el log." width="100%">
+<img src="https://raw.githubusercontent.com/AldereteSergio/pi-zov/main/assets/pipeline.svg" alt="Diagrama del pipeline de pi-zov: los eventos de pi (message_end, tool_result isError, agent_settled, tool_call/ui_prompt_start) pasan por el gate (solo modo tui, habilitado, fuera de quietHours, no abortado); idle y error con contexto entran al pipeline dinámico — un LLM escribe la frase y ElevenLabs la vuelve un WAV, con deadline total de 15 s —; question y permission, y cualquier fallo o vencimiento, caen al WAV fijo sounds[kind] sin reintentos; el WAV elegido va a sendDesktop, que lanza toast y sonido en paralelo; cada etapa escribe en el log." width="100%">
 
 *Cómo leerlo*: la línea **roja sólida** es el camino dinámico (frase + voz); la **verde punteada**, el fallback al WAV fijo; el **corchete rojo punteado** es el deadline total (`totalTimeoutMs`, 15 s): si vence se oye el WAV fijo, pero la generación sigue en segundo plano y deja su WAV cacheado; la **tira oscura** del pie es el log, transversal a todas las etapas (no es un paso más). Las etiquetas del diagrama van en inglés a propósito (igual que el banner) para que lo lea cualquiera; el original editable es `assets/pipeline.svg`.
 

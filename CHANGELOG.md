@@ -1,5 +1,10 @@
 # Changelog — pi-zov
 
+## 0.2.1 (2026-12-22)
+
+- README: banner y diagrama con URLs absolutas (`raw.githubusercontent.com`) para que las imágenes
+  resuelvan también en la página de npmjs (las rutas relativas apuntaban a `github.com/.../blob/`).
+
 ## 0.2.0 (2026-12-22)
 
 Fork de la casa sobre `@d3vv3/pi-notify` 0.1.1.
