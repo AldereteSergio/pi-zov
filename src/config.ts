@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export type Kind = "idle" | "error" | "permission" | "question";
@@ -59,7 +59,7 @@ export function parseConfig(value: unknown): Config {
     sounds: { ...bundledSounds },
     soundTimeoutMs: 15000,
     quietHours: { enabled: false, start: "22:00", end: "08:00" },
-    phrase: { enabled: false, provider: "gemini", model: "gemini-3.5-flash-lite", reasoning: "off", timeoutMs: 12000, totalTimeoutMs: 15000, events: ["idle", "error"], maxContextChars: 1200, thinkingLevel: "minimal" },
+    phrase: { enabled: false, provider: "gemini", model: "gemini-3.1-flash-lite", reasoning: "off", timeoutMs: 12000, totalTimeoutMs: 15000, events: ["idle", "error"], maxContextChars: 1200 },
   };
   for (const key of ["enabled", "suppressWhenFocused"] as const) {
     if (v[key] !== undefined) {
@@ -78,6 +78,8 @@ export function parseConfig(value: unknown): Config {
       const sound = sounds[kind];
       if (sound !== undefined) {
         if (sound !== false && (typeof sound !== "string" || !sound.trim())) throw new Error(`sounds.${kind} must be a sound name, absolute file path, or false`);
+        if (typeof sound === "string" && !isAbsolute(sound) && (/[\\/]/.test(sound) || /\.wav$/i.test(sound)))
+          throw new Error(`sounds.${kind} must be an absolute path (got relative path: ${sound})`);
         config.sounds[kind] = sound;
       }
     }
@@ -141,8 +143,8 @@ export function parseConfig(value: unknown): Config {
       config.phrase.maxContextChars = p.maxContextChars;
     }
     if (p.events !== undefined) {
-      const kinds = ["idle", "error", "permission", "question"];
-      if (!Array.isArray(p.events) || p.events.some((k) => typeof k !== "string" || !kinds.includes(k))) throw new Error("phrase.events must be an array of idle|error|permission|question");
+      const kinds = ["idle", "error"]; // question/permission no tienen contexto: nunca generan frase
+      if (!Array.isArray(p.events) || p.events.some((k) => typeof k !== "string" || !kinds.includes(k))) throw new Error("phrase.events must be an array of idle|error (question/permission no generan frase)");
       config.phrase.events = p.events as Kind[];
     }
     if (p.systemPrompt !== undefined) {
@@ -164,14 +166,18 @@ export function parseConfig(value: unknown): Config {
       modelId: "eleven_v4",
       outputFormat: "pcm_24000",
       timeoutMs: 8000,
-      cacheDir: join(homedir(), ".pi", "agent", "vika-sounds", "generated"),
+      cacheDir: join(homedir(), ".pi", "agent", "pi-zov", "cache"),
     };
     if (e.enabled !== undefined) {
       if (typeof e.enabled !== "boolean") throw new Error("elevenlabs.enabled must be boolean");
       elevenlabs.enabled = e.enabled;
     }
-    if (typeof e.voiceId !== "string" || !e.voiceId.trim()) throw new Error("elevenlabs.voiceId is required");
-    elevenlabs.voiceId = e.voiceId.trim();
+    if (e.voiceId !== undefined) {
+      if (typeof e.voiceId !== "string" || !e.voiceId.trim()) throw new Error("elevenlabs.voiceId must be a nonempty string");
+      elevenlabs.voiceId = e.voiceId.trim();
+    } else if (elevenlabs.enabled) {
+      throw new Error("elevenlabs.voiceId is required when elevenlabs is enabled");
+    }
     if (e.modelId !== undefined) {
       if (typeof e.modelId !== "string" || !e.modelId.trim()) throw new Error("elevenlabs.modelId must be a nonempty string");
       elevenlabs.modelId = e.modelId.trim();
@@ -241,6 +247,7 @@ export function applyEnv(value: unknown, env: NodeJS.ProcessEnv = process.env): 
 
   put(v, "enabled", bool("PI_ZOV_ENABLED"));
   put(v, "suppressWhenFocused", bool("PI_ZOV_SUPPRESS_WHEN_FOCUSED"));
+  put(v, "terminal", str("PI_ZOV_TERMINAL"));
   put(v, "soundTimeoutMs", num("PI_ZOV_SOUND_TIMEOUT_MS"));
 
   const soundVars: Record<Kind, string> = {
@@ -249,9 +256,15 @@ export function applyEnv(value: unknown, env: NodeJS.ProcessEnv = process.env): 
     question: "PI_ZOV_SOUNDS_QUESTION",
     permission: "PI_ZOV_SOUNDS_PERMISSION",
   };
+  const soundEnv = (name: string): string | false | undefined => {
+    const raw = env[name]?.trim();
+    if (!raw) return undefined;
+    if (["false", "off", "none", "0"].includes(raw.toLowerCase())) return false;
+    return raw;
+  };
   if (Object.values(soundVars).some((name) => env[name] !== undefined)) {
     const sounds = asObject(v.sounds);
-    for (const [kind, name] of Object.entries(soundVars) as [Kind, string][]) put(sounds, kind, str(name));
+    for (const [kind, name] of Object.entries(soundVars) as [Kind, string][]) put(sounds, kind, soundEnv(name));
     v.sounds = sounds;
   }
 

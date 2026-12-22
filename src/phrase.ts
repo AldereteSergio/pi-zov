@@ -4,11 +4,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Kind, PhraseConfig } from "./config.js";
 
-const GEMINI_KEY_FILE = join(homedir(), ".vika", "gemini.key");
-const OPENROUTER_KEY_FILE = join(homedir(), ".vika", "openrouter.key");
+const GEMINI_KEY_FILE = join(homedir(), ".pi", "agent", "pi-zov", "gemini.key");
+const OPENROUTER_KEY_FILE = join(homedir(), ".pi", "agent", "pi-zov", "openrouter.key");
 const PI_AUTH_FILE = join(homedir(), ".pi", "agent", "auth.json");
 
-const USER_AGENT = "pi-zov/0.1 (+vika)";
+const USER_AGENT = "pi-zov/0.2";
 /** Sesión estable por proceso para el enrutado de OpenCode Go (header x-opencode-session). */
 const OPENCODE_SESSION = randomUUID();
 
@@ -20,8 +20,8 @@ const KEY_VARS: Record<PhraseConfig["provider"], string> = {
 
 export const DEFAULT_SYSTEM = [
     "Vas a actuar como la hermana mayor rusa del usuario. Hablás castellano rioplatense y usás palabras en ruso, tanto insultos como expresiones de alegría, de fastidio o de afecto (malysh, zayka, ladno, nu).",
-    "Escribís UNA sola frase corta (máximo 12 palabras) para decir en voz alta cuando el agente de pi termina una tarea o falla algo.",
-    "Resumí en primera persona lo que hiciste o lo que pasó, con tono de hermana protectora, sin markdown ni comillas.",
+    "Escribís UNA sola frase corta (máximo 12 palabras) para decir en voz alta cuando el agente de pi termina una tarea o falla algo: resumí lo esencial de tu última respuesta, lo que le dijiste al usuario.",
+    "Hablá en primera persona, con tono de hermana protectora, sin markdown ni comillas.",
     'Devolvés SOLO JSON: {"frase":"..."}',
 ].join(" ");
 
@@ -105,7 +105,7 @@ function extractPhrase(content: unknown): string | undefined {
 function userPrompt(kind: Kind, context: string): string {
     return [
         `Evento de pi: ${kind}.`,
-        "Último mensaje de Vika (o contexto del evento):",
+        "Última respuesta del agente (o contexto del evento):",
         "<<<",
         context,
         ">>>",
@@ -148,7 +148,6 @@ async function composeOpenRouter(userText: string, cfg: PhraseConfig): Promise<s
             "Content-Type": "application/json",
             Authorization: `Bearer ${key}`,
             "User-Agent": USER_AGENT,
-            "HTTP-Referer": "https://vika.local",
             "X-Title": "pi-zov",
         },
         body: JSON.stringify({

@@ -6,9 +6,9 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "http://localhost:3030/Extensiones/pi-zov.git"
+    "url": "git+https://github.com/AldereteSergio/pi-zov.git"
   },
-  "homepage": "http://localhost:3030/Extensiones/pi-zov",
+  "homepage": "https://github.com/AldereteSergio/pi-zov#readme",
   "keywords": [
     "pi-package",
     "pi",
@@ -32,9 +32,17 @@
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=1.2.0"
+    "@earendil-works/pi-coding-agent": "*"
   },
   "dependencies": {
     "node-notifier": "^11.0.0"
+  },
+  "author": "Vika y Andréy",
+  "bugs": {
+    "url": "https://github.com/AldereteSergio/pi-zov/issues"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "npm test"
   }
 }

@@ -57,24 +57,9 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
   let stopped = false;
   const warnings = new Set<string>();
   const questionCalls = new Set<string>();
-  const permissionRequests = new Set<string>();
   let sessionContext: ExtensionContext | undefined;
   let lastAssistantText: string | undefined;
   let lastToolError: { tool: string; message: string } | undefined;
-
-  // The permission system can render its own UI rather than ctx.ui.confirm.
-  pi.events.on("permissions:ui_prompt", (data: unknown) => {
-    if (!sessionContext || !running || !data || typeof data !== "object") return;
-    const requestId = (data as { requestId?: unknown }).requestId;
-    if (typeof requestId !== "string" || permissionRequests.has(requestId)) return;
-    permissionRequests.add(requestId);
-    void notify("permission", sessionContext);
-  });
-  pi.events.on("permissions:decision", (data: unknown) => {
-    if (!data || typeof data !== "object") return;
-    const requestId = (data as { requestId?: unknown }).requestId;
-    if (typeof requestId === "string") permissionRequests.delete(requestId);
-  });
 
   function warn(ctx: ExtensionContext, message: string): void {
     if (warnings.has(message)) return;
@@ -174,7 +159,6 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
   pi.on("session_start", async (_event, ctx) => {
     stopped = false;
     sessionContext = ctx;
-    permissionRequests.clear();
     running = false;
     outcome = "completed";
     lastAssistantText = undefined;
@@ -204,7 +188,6 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
     const shouldNotify = running && !event.aborted && outcome !== "aborted";
     running = false;
     questionCalls.clear();
-    permissionRequests.clear();
     if (shouldNotify) void notify(outcome === "error" ? "error" : "idle", ctx);
   });
   pi.on("tool_call", (event, ctx) => {
@@ -224,12 +207,12 @@ export function registerNotify(pi: ExtensionAPI, overrides: Partial<Dependencies
   });
   pi.on("ui_prompt_start", (event, ctx) => {
     // Only agent-related dialogs need attention alerts, not startup/reload UI.
-    if (!running || permissionRequests.size > 0) return;
+    if (!running) return;
     // A question tool may also use ctx.ui; its tool_call already sent the alert.
     if (event.kind !== "confirm" && questionCalls.size > 0) return;
     void notify(event.kind === "confirm" ? "permission" : "question", ctx);
   });
-  pi.on("session_shutdown", () => { stopped = true; running = false; questionCalls.clear(); permissionRequests.clear(); sessionContext = undefined; });
+  pi.on("session_shutdown", () => { stopped = true; running = false; questionCalls.clear(); sessionContext = undefined; });
 
   pi.registerCommand("notify", {
     description: "Desktop notifications: status, on, off, test [idle|error|permission|question]",
