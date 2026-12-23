@@ -10,6 +10,10 @@ cacheada por hash; si no hay frase o algo falla, cae a un WAV fijo.
 `pi-zov` (зов, «llamado» en ruso). Probado en Windows 11 + WezTerm; el código de toast/audio para
 macOS y Linux se hereda de la base MIT (ver Créditos y licencia, al final).
 
+## El video (70 s)
+
+https://github.com/user-attachments/assets/efc5c8e5-0076-4f0d-a4ee-3f789aa461d4
+
 ## Qué hace
 
 | evento (`Kind`) | cuándo lo dispara pi | contexto que pasa a la frase | sonido fijo |
