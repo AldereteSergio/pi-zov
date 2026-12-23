@@ -12,7 +12,7 @@ macOS y Linux se hereda de la base MIT (ver Créditos y licencia, al final).
 
 ## El video (70 s)
 
-<!--video-->
+https://github.com/user-attachments/assets/efc5c8e5-0076-4f0d-a4ee-3f789aa461d4
 
 ## Qué hace
 
